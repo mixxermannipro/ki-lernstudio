@@ -7,6 +7,9 @@ import { formulas, glossary } from '../public/reference.mjs';
 import { distribution, gini, entropy, metrics, parseSeries, sigmoid } from '../public/math.mjs';
 import { chart } from '../public/charts.mjs';
 import { examCases, examTopics } from '../public/exam-content.mjs';
+import { LEVELS, levelOf } from '../public/levels.mjs';
+import { feedbackUrl } from '../public/feedback.mjs';
+import { buildExam, gradeExam } from '../public/exam-mode.mjs';
 
 test('Sigmoid und Klassifikationsmetriken stimmen bei Beispielwerten und leeren Nennern', () => {
   assert.equal(sigmoid(0),0.5);
@@ -97,4 +100,28 @@ test('Die statische Startseite verweist auf vorhandene Dateien', async () => {
   const headers=await readFile('public/_headers','utf8');
   assert.match(headers,/script-src 'self'/);
   assert.match(headers,/frame-ancestors 'none'/);
+});
+
+test('Lernstufen, Feedback-Links und Prüfungsmodus sind vollständig und konsistent', () => {
+  const all = modules.flatMap(m => m.lessons);
+  assert.equal(all.length, 52);
+  for (const lesson of all) assert.ok(Object.hasOwn(LEVELS, lesson.level), lesson.id);
+  assert.equal(all.filter(l => l.level === 'anfaenger').length, 12);
+  assert.equal(all.filter(l => l.level === 'profi').length, 11);
+  assert.equal(levelOf('unbekannt'), 'fortgeschritten');
+  const url = feedbackUrl('bug', { page: 'Lektion: Test', lesson: 'Test (test)', title: 'Test', url: 'https://ki-lernstudio.pages.dev/#/lektion/test' });
+  assert.ok(url.startsWith('https://github.com/mixxermannipro/ki-lernstudio/issues/new?'));
+  assert.ok(url.includes('labels=bug'));
+  assert.ok(new URL(url).searchParams.get('body').includes('Lektion: Test'));
+  assert.ok(feedbackUrl('lerninhalt', { page: 'Start' }).includes('labels=lerninhalt'));
+  const exam = buildExam(all, 10, () => 0.5);
+  assert.equal(exam.length, 10);
+  assert.equal(new Set(exam.map(q => q.id)).size, 10);
+  const graded = gradeExam(exam, exam.map(q => q.correct));
+  assert.equal(graded.score, 10);
+  assert.equal(graded.wrong.length, 0);
+  assert.ok(graded.byTopic.every(t => t.right === t.total));
+  const gradedWrong = gradeExam(exam, exam.map(() => -1));
+  assert.equal(gradedWrong.score, 0);
+  assert.equal(gradedWrong.wrong.length, 10);
 });
