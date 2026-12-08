@@ -115,6 +115,7 @@ export function bindLab(key) {
 export function examPage(lessonById) {
   return '<section class="reading exam-page"><h1>Prüfungstraining</h1>'+
     '<p class="intro">Rechne einen Fall durch oder sieh nach, welche Themen der Rahmenplan und die Musteraufgaben abdecken.</p>'+
+    '<div class="actions">'+link('pruefungsmodus','Prüfungsmodus starten · 10 Fragen, 10 Minuten','primary')+'</div>'+
     '<div class="exam-layout"><section aria-labelledby="case-list-title"><h2 id="case-list-title">Rechenfälle</h2><ul class="case-list">'+
     examCases.map(item=>'<li>'+link('fall/'+item.id,item.title)+'<span>'+item.tasks.length+' Teilfragen</span></li>').join('')+'</ul></section>'+
     '<aside class="exam-guide" aria-labelledby="exam-topics"><h2 id="exam-topics">Was soll ich können?</h2>'+

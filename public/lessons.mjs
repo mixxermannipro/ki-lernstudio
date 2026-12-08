@@ -1,4 +1,5 @@
 import { extraLessons } from './topic-content.mjs';
+import { levelOf } from './levels.mjs';
 
 const lesson = (id, title, intro, steps, prompt, choices, correct, feedback, lab) =>
   ({ id, title, intro, steps, quiz: { prompt, choices, correct, feedback }, lab });
@@ -142,6 +143,7 @@ const topics = [
 ];
 
 const entries = [...coreLessons,...extraLessons.map(args=>lesson(...args))];
+for (const item of entries) item.level = levelOf(item.id);
 const lessonById = new Map(entries.map(item=>[item.id,item]));
 export const modules = topics.map(({ids,...module})=>({...module,lessons:ids.map(id=>{
   const item=lessonById.get(id);

@@ -4,6 +4,9 @@ import { chart } from './charts.mjs';
 import { fmt } from './math.mjs';
 import { formulas, glossary } from './reference.mjs';
 import { examCases, examTopics } from './exam-content.mjs';
+import { LEVELS, levelLabel } from './levels.mjs';
+import { feedbackLinks, feedbackUrl } from './feedback.mjs';
+import { buildExam, gradeExam, EXAM_MINUTES } from './exam-mode.mjs';
 import { bindCase, bindLab, casePage, chevron, disclosure, examPage, feedback, labWorkspace, link } from './study-ui.mjs';
 
 const root = document.querySelector('main');
@@ -18,15 +21,20 @@ const storeKey = 'ki-lernstudio:v1';
 const read = () => {
   try {
     const data = JSON.parse(localStorage.getItem(storeKey));
-    return { done:Array.isArray(data?.done)?data.done:[], theme:['light','dark'].includes(data?.theme)?data.theme:'system', last:lessonById.has(data?.last)?data.last:null };
-  } catch { return {done:[],theme:'system',last:null}; }
+    return { done:Array.isArray(data?.done)?data.done:[], theme:['light','dark'].includes(data?.theme)?data.theme:'system', last:lessonById.has(data?.last)?data.last:null, level:Object.hasOwn(LEVELS,data?.level)?data.level:'alle' };
+  } catch { return {done:[],theme:'system',last:null,level:'alle'}; }
 };
 const state=read();
 function save() {
   try {localStorage.setItem(storeKey,JSON.stringify(state));} catch { /* In a blocked browser the session still works. */ }
 }
 const status = id => state.done.includes(id);
-const titles = {home:'Themen',pruefung:'Prüfungstraining',labor:'Rechenlabor',formeln:'Formelsammlung',glossar:'Glossar',mitmachen:'Mitmachen'};
+const titles = {home:'Themen',pruefung:'Prüfungstraining',pruefungsmodus:'Prüfungsmodus',feedback:'Feedback',labor:'Rechenlabor',formeln:'Formelsammlung',glossar:'Glossar',mitmachen:'Mitmachen'};
+const levelFilter = (lesson) => state.level==='alle'||lesson.level===state.level;
+const levelProgress = (level) => {
+  const all=lessons.filter(l=>l.level===level);
+  return all.filter(l=>status(l.id)).length+' von '+all.length;
+};
 
 function theme() {
   const dark=state.theme==='dark'||state.theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches;
@@ -66,23 +74,29 @@ const topicState=new Map();
 function home() {
   const count=lessons.filter(lesson=>status(lesson.id)).length;
   const recent=lessonById.get(state.last);
-  const next=recent&&!status(recent.id)?recent:lessons.find(lesson=>!status(lesson.id))??lessons[0];
+  const pool=lessons.filter(levelFilter);
+  const next=recent&&!status(recent.id)&&levelFilter(recent)?recent:pool.find(lesson=>!status(lesson.id))??lessons[0];
   const resume=recent===next?'Weiterlesen':count===0?'Lernpfad starten':'Lektion öffnen';
   return '<section class="hero"><div class="hero-copy"><h1>KI verstehen.<br>Selbst rechnen.</h1><p>Entdecke die Themen deiner Weiterbildung, rechne mit eigenen Zahlen und übe für die Prüfung.</p>'+
-    '<div class="actions">'+link('lektion/'+next.id,resume,'primary')+link('pruefung','Prüfungstraining','secondary')+'</div>'+
+    '<ol class="how"><li><strong>Stufe wählen</strong> – Anfänger, Fortgeschritten oder Profi.</li><li><strong>Eine Lektion lesen</strong> und im Labor selbst rechnen.</li><li><strong>Selbstcheck lösen</strong> und als erledigt markieren.</li></ol>'+
+    '<div class="actions">'+link('lektion/'+next.id,resume,'primary')+link('pruefungsmodus','Prüfungsmodus starten','secondary')+'</div>'+
     (recent?'<p class="resume-label">'+(recent===next?'Zuletzt geöffnet':'Nächste Lektion')+' · '+next.title+'</p>':'')+'</div>'+
     '<figure class="hero-demo" aria-labelledby="preview-title"><div class="demo-top"><figcaption id="preview-title">Sigmoid</figcaption><output id="preview-value" for="preview-z"></output></div>'+
     '<div id="preview-chart"></div><label class="range-label" for="preview-z"><span>Rohwert z</span><output id="preview-z-value" for="preview-z"></output></label>'+
     '<input id="preview-z" type="range" min="-6" max="6" step="0.05" value="0.35"></figure></section>'+
     '<section class="learning" id="themen" tabindex="-1"><div class="section-title"><h2>Themen</h2><div class="learning-progress"><span>'+count+' von '+lessons.length+' Lektionen abgeschlossen</span><progress value="'+count+'" max="'+lessons.length+'">'+count+'</progress></div></div>'+
+    '<div class="level-picker" role="group" aria-label="Lernstufe wählen">'+
+      '<button type="button" data-level="alle" aria-pressed="'+(state.level==='alle')+'">Alle</button>'+
+      Object.values(LEVELS).map(l=>'<button type="button" data-level="'+l.id+'" aria-pressed="'+(state.level===l.id)+'">'+l.label+' · '+levelProgress(l.id)+'</button>').join('')+'</div>'+
     '<div class="directory-tools"><label class="search-label" for="topics-search">Im Lernstoff suchen</label><input type="search" class="search" id="topics-search" placeholder="Gini, Skalierung, Verträge …"></div>'+
     '<p id="topic-matches" class="matches" role="status" hidden></p>'+
     '<div class="module-list">'+modules.map(module=>{
-      const completed=module.lessons.filter(lesson=>status(lesson.id)).length;
+      const shown=module.lessons.filter(levelFilter);
+      const completed=shown.filter(lesson=>status(lesson.id)).length;
       return '<details id="thema-'+module.id+'" class="module" data-topic '+((topicState.get(module.id)??module.id===next.module.id)?'open':'')+'>'+
         '<summary><span class="module-main"><strong>'+module.title+'</strong><span>'+module.summary+'</span></span>'+
-        '<span class="module-count">'+(completed?completed+'/'+module.lessons.length+' erledigt':module.lessons.length+' Lektionen')+'</span>'+chevron+'</summary>'+
-        '<ul>'+module.lessons.map(lesson=>'<li data-lesson="'+lesson.id+'">'+link('lektion/'+lesson.id,lesson.title)+(status(lesson.id)?'<span>Erledigt</span>':lesson.lab?'<span>Mit Labor</span>':'')+'</li>').join('')+'</ul></details>';
+        '<span class="module-count">'+(completed?completed+'/'+shown.length+' erledigt':shown.length+' Lektionen')+'</span>'+chevron+'</summary>'+
+        '<ul>'+module.lessons.map(lesson=>'<li data-lesson="'+lesson.id+'" data-level="'+lesson.level+'">'+link('lektion/'+lesson.id,lesson.title)+'<span>'+levelLabel(lesson.id)+(status(lesson.id)?' · Erledigt':lesson.lab?' · Labor':'')+'</span></li>').join('')+'</ul></details>';
     }).join('')+'</div></section>';
 }
 
@@ -92,7 +106,7 @@ function lessonPage(lesson) {
   const exam=examByLesson.get(lesson.id);
   const location=lesson.module.lessons.findIndex(item=>item.id===lesson.id)+1;
   return '<article class="reading study-page"><div class="breadcrumb">'+link('', 'Themen','back')+'<span>'+lesson.module.title+'</span></div>'+
-    '<div class="lesson-position">Lektion '+location+' von '+lesson.module.lessons.length+'</div>'+
+    '<div class="lesson-position">Lektion '+location+' von '+lesson.module.lessons.length+' · '+levelLabel(lesson.id)+'</div>'+
     '<h1>'+lesson.title+'</h1><p class="intro">'+lesson.intro+'</p><div class="lesson-tools">'+
     (lesson.lab?'<button class="secondary" type="button" data-jump="experiment-title">Zum Rechenbeispiel</button>':'')+
     '<button class="text-button" type="button" id="toggle-explanations" aria-controls="lesson-explanations" aria-expanded="false">Alle Erklärungen öffnen</button></div>'+
@@ -105,7 +119,34 @@ function lessonPage(lesson) {
     q.choices.map((choice,i)=>'<label><input name="choice" type="radio" value="'+i+'" required> '+choice+'</label>').join('')+'</fieldset>'+
     '<button class="primary" type="submit">Antwort prüfen</button><p class="feedback" id="quiz-feedback" role="status"></p></form></section>'+
     '<div class="lesson-end"><button class="secondary" id="done" aria-pressed="'+status(lesson.id)+'">'+(status(lesson.id)?'Erledigt · rückgängig machen':'Als erledigt markieren')+'</button>'+
-    (next?link('lektion/'+next.id,'Nächste Lektion','secondary'):link('','Zur Themenübersicht','secondary'))+'</div></article>';
+    (next?link('lektion/'+next.id,'Nächste Lektion','secondary'):link('','Zur Themenübersicht','secondary'))+'</div>'+
+    '<section class="feedback-box"><h2>Etwas falsch oder unklar?</h2><p>Wähle eine Art – es öffnet sich ein vorausgefülltes GitHub-Issue mit dieser Lektion.</p><div class="actions">'+feedbackLinks({page:'Lektion: '+lesson.title,lesson:lesson.title+' ('+lesson.id+')',title:lesson.title,url:location.href})+'</div></section></article>';
+}
+
+function feedbackPage() {
+  const lesson=lessonById.get(new URLSearchParams(location.hash.split('?')[1]??'').get('lektion'));
+  const context=lesson?{page:'Lektion: '+lesson.title,lesson:lesson.title+' ('+lesson.id+')',title:lesson.title,url:location.href}:{page:'KI-Lernstudio',title:'KI-Lernstudio',url:location.href};
+  return '<section class="reading"><h1>Feedback geben</h1><p class="intro">Wähle eine Art. Es öffnet sich ein vorausgefülltes GitHub-Issue – du brauchst dafür einen GitHub-Account. Kein Backend, keine Kosten.</p><div class="actions">'+feedbackLinks(context)+'</div><p class="matches">Tipp: Schreib kurz dazu, was du erwartet hast. So kann der Fehler direkt behoben werden.</p></section>';
+}
+
+let examState=null;
+function examModePage() {
+  if(!examState){
+    return '<section class="reading"><h1>Prüfungsmodus</h1><p class="intro">10 gemischte Fragen aus allen Lektionen, '+EXAM_MINUTES+' Minuten Zeit. Danach siehst du dein Ergebnis nach Themen und kannst deine Fehler wiederholen.</p><div class="actions"><button class="primary" type="button" id="exam-start">Prüfungsmodus starten</button>'+link('pruefung','Zum Prüfungstraining','secondary')+'</div></section>';
+  }
+  if(examState.done){
+    const r=examState.result;
+    return '<section class="reading"><h1>Ergebnis: '+r.score+' von '+r.total+' richtig</h1><p class="intro">'+(r.score===r.total?'Stark – alles richtig.':r.score>=7?'Gut – wiederhole nur die Fehler.':'Wiederhole die Fehler und lies die Lektionen dazu noch einmal.')+'</p>'+
+    '<ul class="exam-result">'+r.byTopic.map(t=>'<li><span>'+t.topic+'</span><span>'+t.right+' von '+t.total+'</span></li>').join('')+'</ul>'+
+    (r.wrong.length?'<h2>Fehler wiederholen</h2><ul class="case-list">'+r.wrong.map(q=>'<li>'+link('lektion/'+q.id,q.title)+'<span>'+q.module+'</span></li>').join('')+'</ul>':'')+
+    '<div class="actions"><button class="primary" type="button" id="exam-retry">Fehler wiederholen</button><button class="secondary" type="button" id="exam-restart">Neuer Durchlauf</button>'+link('pruefung','Zum Prüfungstraining','secondary')+'</div></section>';
+  }
+  const left=Math.max(0,examState.endsAt-Date.now());
+  const min=Math.floor(left/60000), sec=String(Math.floor(left%60000/1000)).padStart(2,'0');
+  return '<section class="reading exam-mode"><h1>Prüfungsmodus</h1><p class="intro"><span id="exam-timer" role="timer">Noch '+min+':'+sec+' Minuten</span> · '+examState.questions.length+' Fragen · ohne Hilfsmittel lösen.</p>'+
+    '<form id="exam-form"><ol class="case-questions">'+examState.questions.map((q,i)=>'<li><fieldset><legend>'+q.prompt+'</legend>'+
+      q.choices.map((c,n)=>'<label><input name="q'+i+'" type="radio" value="'+n+'" required> '+c+'</label>').join('')+'</fieldset><p class="matches">'+q.module+' · '+q.title+'</p></li>').join('')+
+    '</ol><button class="primary">Auswerten</button></form></section>';
 }
 
 const labGroups=[
@@ -158,7 +199,7 @@ function bindTopicSearch() {
       rows.forEach((row,i)=>{
         const lesson=topic.lessons[i];
         const haystack=normalize(category+' '+lesson.title+' '+lesson.intro+' '+lesson.steps.flat().join(' '));
-        row.hidden=Boolean(query)&&!terms.every(term=>haystack.includes(term));
+        row.hidden=!levelFilter(lesson)||Boolean(query)&&!terms.every(term=>haystack.includes(term));
       });
       const visible=rows.filter(row=>!row.hidden).length;
       count+=visible;
@@ -185,6 +226,9 @@ function wire(type,lesson,key,examCase) {
     focusSection(document.getElementById(button.dataset.jump));
   }));
   if(type==='home'){
+    document.querySelectorAll('[data-level]').forEach(button=>button.addEventListener('click',()=>{
+      state.level=button.dataset.level; save(); render();
+    }));
     bindTopicSearch();
     const slider=document.querySelector('#preview-z');
     const graph=document.querySelector('#preview-chart');
@@ -200,6 +244,39 @@ function wire(type,lesson,key,examCase) {
     }
     slider.addEventListener('input',updatePreview);
     updatePreview();
+  }
+  if(type==='pruefungsmodus') {
+    const start=document.querySelector('#exam-start');
+    if(start) start.addEventListener('click',()=>{
+      examState={questions:buildExam(lessons),endsAt:Date.now()+EXAM_MINUTES*60000,done:false,result:null};
+      render();
+    });
+    const retry=document.querySelector('#exam-retry');
+    if(retry) retry.addEventListener('click',()=>{
+      const wrong=examState.result.wrong;
+      examState={questions:wrong.length?wrong:buildExam(lessons),endsAt:Date.now()+EXAM_MINUTES*60000,done:false,result:null};
+      render();
+    });
+    const restart=document.querySelector('#exam-restart');
+    if(restart) restart.addEventListener('click',()=>{examState=null;render();});
+    const form=document.querySelector('#exam-form');
+    if(form){
+      const timer=setInterval(()=>{
+        const node=document.querySelector('#exam-timer');
+        if(!node||examState?.done){clearInterval(timer);return;}
+        const left=Math.max(0,examState.endsAt-Date.now());
+        node.textContent='Noch '+Math.floor(left/60000)+':'+String(Math.floor(left%60000/1000)).padStart(2,'0')+' Minuten';
+        if(left<=0){clearInterval(timer);form.requestSubmit();}
+      },1000);
+      form.addEventListener('submit',event=>{
+        event.preventDefault();
+        clearInterval(timer);
+        const answers=examState.questions.map((q,i)=>Number(new FormData(form).get('q'+i)));
+        examState.result=gradeExam(examState.questions,answers);
+        examState.done=true;
+        render(true);
+      });
+    }
   }
   if(type==='lektion') {
     if(state.last!==lesson.id){state.last=lesson.id;save();}
@@ -260,7 +337,7 @@ function render(moveFocus=false) {
   const key=Object.hasOwn(labs,id)?id:'sigmoid';
   const isLab=type==='labor'&&(!id||Object.hasOwn(labs,id));
   const body=type==='home'?home():type==='lektion'&&lesson?lessonPage(lesson):isLab?labPage(key):
-    type==='formeln'||type==='glossar'?referencePage(type):type==='pruefung'?examPage(lessonById):type==='fall'&&examCase?casePage(examCase):type==='mitmachen'?
+    type==='formeln'||type==='glossar'?referencePage(type):type==='pruefung'?examPage(lessonById):type==='pruefungsmodus'?examModePage():type==='feedback'?feedbackPage():type==='fall'&&examCase?casePage(examCase):type==='mitmachen'?
     '<section class="reading"><h1>Mitmachen</h1><p class="intro">Habt ihr einen leichteren Rechenweg, eine zusätzliche Übung oder einen Fehler entdeckt? Teilt euren Vorschlag im öffentlichen GitHub-Projekt.</p><div class="actions"><a class="primary" href="'+repo+'">Repository auf GitHub</a><a class="secondary" href="'+repo+'/blob/main/CONTRIBUTING.md">Beitragsanleitung</a><a class="secondary" href="'+repo+'/issues/new">Fehler oder Idee melden</a></div></section>':
     '<section class="reading"><h1>Seite nicht gefunden</h1>'+link('','Zum Lernpfad','primary')+'</section>';
   const labSelectFocused=document.activeElement?.id==='lab-select';
@@ -272,7 +349,7 @@ function render(moveFocus=false) {
   }
   document.title=type==='home'?'KI-Lernstudio':(lesson?.title??examCase?.title??titles[type]??'Seite nicht gefunden')+' · KI-Lernstudio';
   document.querySelectorAll('[data-nav]').forEach(nav=>{
-    const active=nav.dataset.nav===(type==='lektion'?'home':type==='fall'?'pruefung':type);
+    const active=nav.dataset.nav===(type==='lektion'?'home':type==='fall'||type==='pruefungsmodus'?'pruefung':type);
     if(active)nav.setAttribute('aria-current','page');else nav.removeAttribute('aria-current');
   });
   wire(isLab?type:type==='labor'||type==='lektion'&&!lesson?'missing':type,lesson,key,examCase);
