@@ -9,7 +9,7 @@ Eine interaktive Lernapp zur Weiterbildung in KI und maschinellem Lernen. Sie f�
 - Themenübersicht für KI-Grundlagen, Daten, Statistik, Regression, Modellbewertung, Bäume, kNN, Projekte, Recht und Lernpraxis
 - Aufklappbare Lektionen, Rechenlabore mit eigenen Werten, Formelsammlung und Glossar
 - Python-Simulator mit Erklärungen, Übungen und Musterlösungen: Python-Code läuft direkt im Browser (Mini-Python mit Variablen, Listen, Schleifen, Funktionen und `import math`), ohne Server und ohne Installation
-- Prüfungstraining mit Quellenbezug zum Kurs, zum DQR-5-Rahmenplan und zu DQR-4/5-Musteraufgaben
+- Prüfungstraining mit Quellenbezug zum Kurs und zum DQR-5-Rahmenplan, Kurztest mit Timer oder Üben ohne Zeitdruck (Fortsetzen nach Navigation/Reload, offene Fragen werden ausgewertet und gezeigt) sowie ein eigener DQR-6-Fall zu Fehlerkosten, Datenschutz, Pilot und Einführung mit IHK-Quellen (§§ 3–9)
 - Hell- und Dunkelmodus, Bedienung per Touch und Tastatur
 - Lernfortschritt im Browser des jeweiligen Geräts
 
