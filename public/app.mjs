@@ -6,7 +6,7 @@ import { formulas, glossary } from './reference.mjs';
 import { examCases, examTopics } from './exam-content.mjs';
 import { LEVELS, levelLabel } from './levels.mjs';
 import { feedbackLinks, feedbackUrl } from './feedback.mjs';
-import { buildExam, gradeExam, EXAM_MINUTES } from './exam-mode.mjs';
+import { buildExam, gradeExam, examQuestion, createAttempt, sanitizeAttempt, attemptExpired, normalizeAnswer, EXAM_MINUTES, EXAM_STORAGE_KEY } from './exam-mode.mjs';
 import { bindCase, bindLab, casePage, chevron, disclosure, examPage, feedback, labWorkspace, link } from './study-ui.mjs';
 
 const root = document.querySelector('main');
@@ -29,7 +29,7 @@ function save() {
   try {localStorage.setItem(storeKey,JSON.stringify(state));} catch { /* In a blocked browser the session still works. */ }
 }
 const status = id => state.done.includes(id);
-const titles = {home:'Themen',pruefung:'Prüfungstraining',pruefungsmodus:'Prüfungsmodus',feedback:'Feedback',labor:'Rechenlabor',formeln:'Formelsammlung',glossar:'Glossar',mitmachen:'Mitmachen'};
+const titles = {home:'Themen',pruefung:'Prüfungstraining',pruefungsmodus:'Kurztest und Üben',feedback:'Feedback',labor:'Rechenlabor',formeln:'Formelsammlung',glossar:'Glossar',mitmachen:'Mitmachen'};
 const levelFilter = (lesson) => state.level==='alle'||lesson.level===state.level;
 const levelProgress = (level) => {
   const all=lessons.filter(l=>l.level===level);
@@ -129,24 +129,89 @@ function feedbackPage() {
   return '<section class="reading"><h1>Feedback geben</h1><p class="intro">Wähle eine Art. Es öffnet sich ein vorausgefülltes GitHub-Issue – du brauchst dafür einen GitHub-Account. Kein Backend, keine Kosten.</p><div class="actions">'+feedbackLinks(context)+'</div><p class="matches">Tipp: Schreib kurz dazu, was du erwartet hast. So kann der Fehler direkt behoben werden.</p></section>';
 }
 
-let examState=null;
+let examWrong=[];
+function saveExamStore() {
+  try {localStorage.setItem(EXAM_STORAGE_KEY,JSON.stringify({attempt:examState?.attempt??null,finished:examState?.finishedAttempt??null,wrong:examWrong}));} catch { /* ohne Speicher läuft die Seite weiter */ }
+}
+function questionsFromIds(ids) {
+  if (!ids?.length || ids.some(id=>!lessonById.has(id))) return null;
+  return ids.map(id=>examQuestion(lessonById.get(id)));
+}
+function stateFromAttempt(attempt) {
+  const questions=questionsFromIds(attempt.questionIds);
+  if(!questions) return null;
+  attempt.answers=questions.map((q,i)=>normalizeAnswer(attempt.answers?.[i],q.choices.length));
+  return {questions,attempt,finishedAttempt:null,done:false,result:null};
+}
+function loadExamState() {
+  try {
+    const data=JSON.parse(localStorage.getItem(EXAM_STORAGE_KEY));
+    examWrong=Array.isArray(data?.wrong)?data.wrong.filter(id=>lessonById.has(id)):[];
+    const active=sanitizeAttempt(data?.attempt);
+    if(active) return stateFromAttempt(active);
+    const finished=sanitizeAttempt(data?.finished);
+    if(finished){
+      const restored=stateFromAttempt(finished);
+      if(restored){ restored.finishedAttempt=restored.attempt; restored.attempt=null; restored.done=true; restored.result=gradeExam(restored.questions,restored.finishedAttempt.answers); }
+      return restored;
+    }
+  } catch { /* defekter Speicherstand wird ignoriert */ }
+  return null;
+}
+let examState=loadExamState();
+// Wertet den aktiven Versuch genau einmal aus (Abgabe oder Zeitablauf).
+function settleExam() {
+  if(!examState||examState.done||!examState.attempt) return false;
+  examState.result=gradeExam(examState.questions,examState.attempt.answers);
+  examState.finishedAttempt=examState.attempt;
+  examState.attempt=null;
+  examState.done=true;
+  examWrong=examState.result.wrong.map(q=>q.id);
+  saveExamStore();
+  return true;
+}
+function readFormAnswers(form) {
+  if(!form||!examState?.attempt) return;
+  const data=new FormData(form);
+  examState.questions.forEach((q,i)=>{ examState.attempt.answers[i]=normalizeAnswer(data.get('q'+i),q.choices.length); });
+}
+function startExam(questions,mode) {
+  const attempt=createAttempt(questions.map(q=>q.id),mode);
+  examState={questions,attempt,finishedAttempt:null,done:false,result:null};
+  saveExamStore();
+  render();
+}
 function examModePage() {
+  if(examState&&!examState.done&&attemptExpired(examState.attempt)) settleExam();
   if(!examState){
-    return '<section class="reading"><h1>Prüfungsmodus</h1><p class="intro">10 gemischte Fragen aus allen Lektionen, '+EXAM_MINUTES+' Minuten Zeit. Danach siehst du dein Ergebnis nach Themen und kannst deine Fehler wiederholen.</p><div class="actions"><button class="primary" type="button" id="exam-start">Prüfungsmodus starten</button>'+link('pruefung','Zum Prüfungstraining','secondary')+'</div></section>';
+    return '<section class="reading"><h1>Kurztest und Üben</h1><p class="intro">10 gemischte Fragen aus allen Lektionen. Der <strong>Kurztest</strong> hat '+EXAM_MINUTES+' Minuten Zeit – er ist eine Übungsform hier im Lernstudio, keine Simulation der IHK-Prüfung. Das <strong>Üben ohne Zeitdruck</strong> zählt keine Zeit mit: Du kannst zwischendurch andere Seiten öffnen und danach an derselben Stelle weitermachen, deine Antworten bleiben gespeichert.</p>'+
+    '<div class="actions"><button class="primary" type="button" id="exam-start">Kurztest starten ('+EXAM_MINUTES+' Minuten)</button><button class="secondary" type="button" id="exam-start-practice">Üben ohne Zeitdruck starten</button>'+link('pruefung','Zum Prüfungstraining','secondary')+'</div>'+
+    (examWrong.length?'<section class="exam-context"><h2>Zuletzt falsch oder offen</h2><p>Diese Lektionen waren im letzten Durchlauf noch nicht sicher. Wiederhole gezielt nur diese Fragen:</p><ul class="case-list">'+examWrong.map(id=>'<li>'+link('lektion/'+id,lessonById.get(id).title)+'<span>'+lessonById.get(id).module.title+'</span></li>').join('')+'</ul><div class="actions"><button class="secondary" type="button" id="exam-retry-saved">Nur diese wiederholen</button></div></section>':'')+
+    '</section>';
   }
   if(examState.done){
     const r=examState.result;
-    return '<section class="reading"><h1>Ergebnis: '+r.score+' von '+r.total+' richtig</h1><p class="intro">'+(r.score===r.total?'Stark – alles richtig.':r.score>=7?'Gut – wiederhole nur die Fehler.':'Wiederhole die Fehler und lies die Lektionen dazu noch einmal.')+'</p>'+
-    '<ul class="exam-result">'+r.byTopic.map(t=>'<li><span>'+t.topic+'</span><span>'+t.right+' von '+t.total+'</span></li>').join('')+'</ul>'+
-    (r.wrong.length?'<h2>Fehler wiederholen</h2><ul class="case-list">'+r.wrong.map(q=>'<li>'+link('lektion/'+q.id,q.title)+'<span>'+q.module+'</span></li>').join('')+'</ul>':'')+
-    '<div class="actions"><button class="primary" type="button" id="exam-retry">Fehler wiederholen</button><button class="secondary" type="button" id="exam-restart">Neuer Durchlauf</button>'+link('pruefung','Zum Prüfungstraining','secondary')+'</div></section>';
+    const falsch=r.details.filter(d=>d.status==='falsch').length;
+    const review=r.details.filter(d=>d.status!=='richtig');
+    return '<section class="reading"><h1>Ergebnis: '+r.score+' von '+r.total+' richtig</h1><p class="intro">'+(r.score===r.total?'Stark – alles richtig.':r.score>=7?'Gut – wiederhole nur die Fehler und die offenen Fragen.':'Wiederhole die Fehler und die offenen Fragen und lies die Lektionen dazu noch einmal.')+(r.open.length?' Davon <strong>'+falsch+' falsch</strong> und <strong>'+r.open.length+' offen</strong> – offene Fragen zählen nicht als richtig.':'')+' Das ist ein Kurztest zum Üben, keine IHK-Prüfungssimulation.</p>'+
+    '<ul class="exam-result">'+r.byTopic.map(t=>'<li><span>'+t.topic+'</span><span>'+t.right+' von '+t.total+(t.open?' · '+t.open+' offen':'')+'</span></li>').join('')+'</ul>'+
+    (review.length?'<h2>Falsch oder offen – dein nächster Lernschritt</h2><ul class="exam-review">'+review.map(d=>{
+      const lesson=lessonById.get(d.id);
+      return '<li><p class="source-label">'+d.module+' · '+d.title+'</p><p>'+d.prompt+'</p>'+
+      '<p>Deine Antwort: <strong>'+(d.chosen===null?'offen gelassen':d.choices[d.chosen])+'</strong><br>Richtig ist: <strong>'+d.choices[d.correct]+'</strong></p>'+
+      '<p>'+d.feedback+'</p><p>'+link('lektion/'+d.id,'Lektion wiederholen','back')+(lesson?.lab?' '+link('labor/'+lesson.lab,'Labor dazu öffnen','back'):'')+'</p></li>';
+    }).join('')+'</ul>':'')+
+    '<div class="actions">'+(r.wrong.length?'<button class="primary" type="button" id="exam-retry">Fehler und offene Fragen wiederholen</button>':'')+'<button class="secondary" type="button" id="exam-restart">Neuer gemischter Durchlauf</button>'+link('pruefung','Zum Prüfungstraining','secondary')+'</div></section>';
   }
-  const left=Math.max(0,examState.endsAt-Date.now());
+  const attempt=examState.attempt;
+  const timed=attempt.mode==='kurztest';
+  const left=timed?Math.max(0,attempt.endsAt-Date.now()):0;
   const min=Math.floor(left/60000), sec=String(Math.floor(left%60000/1000)).padStart(2,'0');
-  return '<section class="reading exam-mode"><h1>Prüfungsmodus</h1><p class="intro"><span id="exam-timer" role="timer">Noch '+min+':'+sec+' Minuten</span> · '+examState.questions.length+' Fragen · ohne Hilfsmittel lösen.</p>'+
+  return '<section class="reading exam-mode"><h1>'+(timed?'Kurztest':'Üben ohne Zeitdruck')+'</h1><p class="intro">'+(timed?'<span id="exam-timer" role="timer">Noch '+min+':'+sec+' Minuten</span> · ':'')+examState.questions.length+' Fragen · deine Antworten werden laufend gespeichert. '+(timed?'Bei Zeitablauf wird automatisch ausgewertet – auch mit offenen Fragen.':'Du kannst diese Seite verlassen und später hier weitermachen.')+'</p>'+
     '<form id="exam-form"><ol class="case-questions">'+examState.questions.map((q,i)=>'<li><fieldset><legend>'+q.prompt+'</legend>'+
-      q.choices.map((c,n)=>'<label><input name="q'+i+'" type="radio" value="'+n+'" required> '+c+'</label>').join('')+'</fieldset><p class="matches">'+q.module+' · '+q.title+'</p></li>').join('')+
-    '</ol><button class="primary">Auswerten</button></form></section>';
+      q.choices.map((c,n)=>'<label><input name="q'+i+'" type="radio" value="'+n+'"'+(attempt.answers[i]===n?' checked':'')+'> '+c+'</label>').join('')+'</fieldset><p class="matches">'+q.module+' · '+q.title+'</p></li>').join('')+
+    '</ol><p class="matches">Offene Fragen sind erlaubt: Sie zählen nicht als richtig und werden dir danach mit richtiger Antwort, Begründung und passender Lektion gezeigt.</p><button class="primary">Abgabe auswerten</button></form>'+
+    '<button class="text-button" type="button" id="exam-abandon">Versuch verwerfen und neu beginnen</button></section>';
 }
 
 const labGroups=[
@@ -246,36 +311,45 @@ function wire(type,lesson,key,examCase) {
     updatePreview();
   }
   if(type==='pruefungsmodus') {
-    const start=document.querySelector('#exam-start');
-    if(start) start.addEventListener('click',()=>{
-      examState={questions:buildExam(lessons),endsAt:Date.now()+EXAM_MINUTES*60000,done:false,result:null};
-      render();
+    const discard=()=>{examState=null;saveExamStore();render();};
+    const startFresh=(mode)=>{
+      // Bewusst gestarteter Durchlauf: immer neue Fragen, leere Antworten.
+      startExam(buildExam(lessons),mode);
+    };
+    document.querySelector('#exam-start')?.addEventListener('click',()=>startFresh('kurztest'));
+    document.querySelector('#exam-start-practice')?.addEventListener('click',()=>startFresh('ueben'));
+    document.querySelector('#exam-retry-saved')?.addEventListener('click',()=>{
+      const questions=questionsFromIds(examWrong);
+      if(questions) startExam(questions,'ueben');
     });
-    const retry=document.querySelector('#exam-retry');
-    if(retry) retry.addEventListener('click',()=>{
+    document.querySelector('#exam-abandon')?.addEventListener('click',discard);
+    document.querySelector('#exam-restart')?.addEventListener('click',discard);
+    document.querySelector('#exam-retry')?.addEventListener('click',()=>{
       const wrong=examState.result.wrong;
-      examState={questions:wrong.length?wrong:buildExam(lessons),endsAt:Date.now()+EXAM_MINUTES*60000,done:false,result:null};
-      render();
+      startExam(wrong.length?wrong:buildExam(lessons),examState.finishedAttempt?.mode);
     });
-    const restart=document.querySelector('#exam-restart');
-    if(restart) restart.addEventListener('click',()=>{examState=null;render();});
     const form=document.querySelector('#exam-form');
-    if(form){
-      const timer=setInterval(()=>{
-        const node=document.querySelector('#exam-timer');
-        if(!node||examState?.done){clearInterval(timer);return;}
-        const left=Math.max(0,examState.endsAt-Date.now());
-        node.textContent='Noch '+Math.floor(left/60000)+':'+String(Math.floor(left%60000/1000)).padStart(2,'0')+' Minuten';
-        if(left<=0){clearInterval(timer);form.requestSubmit();}
-      },1000);
-      form.addEventListener('submit',event=>{
-        event.preventDefault();
-        clearInterval(timer);
-        const answers=examState.questions.map((q,i)=>Number(new FormData(form).get('q'+i)));
-        examState.result=gradeExam(examState.questions,answers);
-        examState.done=true;
-        render(true);
+    if(form&&examState?.attempt){
+      let timer=null;
+      const finish=()=>{ if(timer)clearInterval(timer); readFormAnswers(form); if(settleExam()) render(true); };
+      form.addEventListener('change',event=>{
+        const match=/^q(\d+)$/.exec(event.target.name??'');
+        if(match&&examState?.attempt){
+          const i=Number(match[1]);
+          examState.attempt.answers[i]=normalizeAnswer(event.target.value,examState.questions[i].choices.length);
+          saveExamStore();
+        }
       });
+      form.addEventListener('submit',event=>{ event.preventDefault(); finish(); });
+      if(examState.attempt.mode==='kurztest'){
+        timer=setInterval(()=>{
+          const node=document.querySelector('#exam-timer');
+          if(!node||examState?.done||!examState?.attempt){clearInterval(timer);return;}
+          if(attemptExpired(examState.attempt)){ finish(); return; }
+          const left=Math.max(0,examState.attempt.endsAt-Date.now());
+          node.textContent='Noch '+Math.floor(left/60000)+':'+String(Math.floor(left%60000/1000)).padStart(2,'0')+' Minuten';
+        },1000);
+      }
     }
   }
   if(type==='lektion') {

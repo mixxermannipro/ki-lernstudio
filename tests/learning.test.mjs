@@ -9,7 +9,7 @@ import { chart } from '../public/charts.mjs';
 import { examCases, examTopics } from '../public/exam-content.mjs';
 import { LEVELS, levelOf } from '../public/levels.mjs';
 import { feedbackUrl } from '../public/feedback.mjs';
-import { buildExam, gradeExam } from '../public/exam-mode.mjs';
+import { attemptExpired, buildExam, createAttempt, gradeExam, normalizeAnswer, sanitizeAttempt } from '../public/exam-mode.mjs';
 
 test('Sigmoid und Klassifikationsmetriken stimmen bei Beispielwerten und leeren Nennern', () => {
   assert.equal(sigmoid(0),0.5);
@@ -124,4 +124,45 @@ test('Lernstufen, Feedback-Links und Prüfungsmodus sind vollständig und konsis
   const gradedWrong = gradeExam(exam, exam.map(() => -1));
   assert.equal(gradedWrong.score, 0);
   assert.equal(gradedWrong.wrong.length, 10);
+});
+
+test('Kurztest: offene Antworten zählen nie als richtig, auch nicht bei Option eins', () => {
+  const questions = [0, 1, 1].map((correct, i) => ({
+    id: 'test-' + i, title: 'T', module: 'Thema', prompt: 'P', choices: ['a', 'b'], correct, feedback: 'Begründung',
+  }));
+  // FormData liefert fuer unbeantwortete Fragen null; Number(null) waere 0.
+  const empty = gradeExam(questions, [null, undefined, '']);
+  assert.equal(empty.score, 0);
+  assert.deepEqual(empty.details.map(d => d.status), ['offen', 'offen', 'offen']);
+  assert.deepEqual(empty.details.map(d => d.chosen), [null, null, null]);
+  assert.equal(empty.open.length, 3);
+  assert.equal(empty.wrong.length, 3);
+  const mixed = gradeExam(questions, [0, 0, null]);
+  assert.equal(mixed.score, 1);
+  assert.deepEqual(mixed.details.map(d => d.status), ['richtig', 'falsch', 'offen']);
+  assert.equal(mixed.details[1].chosen, 0);
+  assert.equal(mixed.byTopic[0].open, 1);
+  assert.equal(normalizeAnswer('2', 3), 2);
+  assert.equal(normalizeAnswer(3, 3), null);
+  assert.equal(normalizeAnswer(-1, 3), null);
+  assert.equal(normalizeAnswer(1.5, 3), null);
+});
+
+test('Kurztest-Versuch: Speicherstand, Ablauf und Üben ohne Zeitdruck', () => {
+  const timed = createAttempt(['a', 'b'], 'kurztest', 1000);
+  assert.deepEqual(timed.answers, [null, null]);
+  assert.equal(timed.endsAt, 1000 + 10 * 60000);
+  assert.equal(attemptExpired(timed, timed.endsAt - 1), false);
+  assert.equal(attemptExpired(timed, timed.endsAt), true);
+  const practice = createAttempt(['a'], 'ueben', 1000);
+  assert.equal(practice.endsAt, null);
+  assert.equal(attemptExpired(practice, Number.MAX_SAFE_INTEGER), false);
+  const restored = sanitizeAttempt({ ...timed, answers: [1, null] });
+  assert.deepEqual(restored.questionIds, ['a', 'b']);
+  assert.deepEqual(restored.answers, [1, null]);
+  assert.equal(restored.endsAt, timed.endsAt);
+  assert.equal(sanitizeAttempt({ questionIds: ['a', 'a'] }), null);
+  assert.equal(sanitizeAttempt({ questionIds: 'a' }), null);
+  assert.equal(sanitizeAttempt(null), null);
+  assert.equal(sanitizeAttempt({ questionIds: ['a'], mode: 'egal' }).mode, 'kurztest');
 });
