@@ -6,7 +6,8 @@ import { modules } from '../public/lessons.mjs';
 import { formulas, glossary } from '../public/reference.mjs';
 import { distribution, gini, entropy, metrics, parseSeries, sigmoid } from '../public/math.mjs';
 import { chart } from '../public/charts.mjs';
-import { examCases, examTopics } from '../public/exam-content.mjs';
+import { examCases, examDqr6, examTopics } from '../public/exam-content.mjs';
+import { answerValue } from '../public/study-ui.mjs';
 import { LEVELS, levelOf } from '../public/levels.mjs';
 import { feedbackUrl } from '../public/feedback.mjs';
 import { attemptExpired, buildExam, createAttempt, gradeExam, normalizeAnswer, sanitizeAttempt } from '../public/exam-mode.mjs';
@@ -165,4 +166,48 @@ test('Kurztest-Versuch: Speicherstand, Ablauf und Üben ohne Zeitdruck', () => {
   assert.equal(sanitizeAttempt({ questionIds: 'a' }), null);
   assert.equal(sanitizeAttempt(null), null);
   assert.equal(sanitizeAttempt({ questionIds: ['a'], mode: 'egal' }).mode, 'kurztest');
+});
+
+test('Antwort-Eingaben: Einheiten, Kommazahlen und Tausenderpunkte bleiben eindeutig', () => {
+  assert.equal(answerValue('75 %', '%'), 75);
+  assert.equal(answerValue('75', '%'), 75);
+  assert.equal(answerValue('14 Prozentpunkte', 'PP'), 14);
+  assert.equal(answerValue('1.200 €', '€'), 1200);
+  assert.equal(answerValue('800 €', '€'), 800);
+  assert.equal(answerValue('1200', '€'), 1200);
+  assert.equal(answerValue('5 Stück', 'Stück'), 5);
+  assert.equal(answerValue('0,48', ''), 0.48);
+  assert.equal(answerValue('', '%'), null);
+  assert.equal(answerValue('kein Wert', '%'), null);
+  // Prozent und Prozentpunkte sind verschiedene Aufgaben-Einheiten.
+  assert.equal(answerValue('20 %', '%'), 20);
+  assert.equal(answerValue('20 Prozentpunkte', 'PP'), 20);
+});
+
+test('DQR-6-Fall: Prüfwerte stimmen mit unabhängiger Nachrechnung überein', () => {
+  // Unabhaengige Rechnung nur aus den Rohdaten, ohne App-Funktionen.
+  const defect = 20, intact = 100 - defect;
+  const figures = (tp, fp) => {
+    const fn = defect - tp;
+    const tn = intact - fp;
+    return [fn, tp / defect * 100, (tp + tn) / 100 * 100, fn * 200 + fp * 20];
+  };
+  const expected = [...figures(15, 10), ...figures(18, 20)];
+  assert.deepEqual(expected, [5, 75, 85, 1200, 2, 90, 78, 800]);
+  const fall = examCases.find(item => item.id === 'defekt-entscheidung');
+  assert.ok(fall, 'DQR-6-Fall fehlt');
+  assert.match(fall.sourceLabel, /Eigene Übung.*keine Originalprüfung/);
+  assert.deepEqual(fall.tasks.map(task => task.answer), expected);
+  assert.ok(fall.tasks[3].explanation.includes('€') && fall.tasks[7].explanation.includes('€'));
+  assert.ok(fall.tasks.every(task => task.explanation.length > 20));
+  assert.ok(fall.reasoning.length >= 4);
+  for (const section of fall.reasoning) {
+    assert.ok(section.prompt && section.checklist.length >= 3, section.title);
+  }
+  const decision = fall.reasoning[0];
+  assert.match(decision.alternative, /kann vertretbar sein/);
+  assert.equal(decision.followUps.length, 2);
+  assert.ok(fall.sources.length >= 3 && fall.sources.every(s => s.url.startsWith('https://www.ihk.de/')));
+  assert.equal(examDqr6.areas.length, 6);
+  assert.ok(examDqr6.links.every(link => link.url.startsWith('https://www.ihk.de/')));
 });

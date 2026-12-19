@@ -79,7 +79,7 @@ function home() {
   const resume=recent===next?'Weiterlesen':count===0?'Lernpfad starten':'Lektion öffnen';
   return '<section class="hero"><div class="hero-copy"><h1>KI verstehen.<br>Selbst rechnen.</h1><p>Entdecke die Themen deiner Weiterbildung, rechne mit eigenen Zahlen und übe für die Prüfung.</p>'+
     '<ol class="how"><li><strong>Stufe wählen</strong> – Anfänger, Fortgeschritten oder Profi.</li><li><strong>Eine Lektion lesen</strong> und im Labor selbst rechnen.</li><li><strong>Selbstcheck lösen</strong> und als erledigt markieren.</li></ol>'+
-    '<div class="actions">'+link('lektion/'+next.id,resume,'primary')+link('pruefungsmodus','Prüfungsmodus starten','secondary')+'</div>'+
+    '<div class="actions">'+link('lektion/'+next.id,resume,'primary')+link('pruefungsmodus','Kurztest starten','secondary')+'</div>'+
     (recent?'<p class="resume-label">'+(recent===next?'Zuletzt geöffnet':'Nächste Lektion')+' · '+next.title+'</p>':'')+'</div>'+
     '<figure class="hero-demo" aria-labelledby="preview-title"><div class="demo-top"><figcaption id="preview-title">Sigmoid</figcaption><output id="preview-value" for="preview-z"></output></div>'+
     '<div id="preview-chart"></div><label class="range-label" for="preview-z"><span>Rohwert z</span><output id="preview-z-value" for="preview-z"></output></label>'+
