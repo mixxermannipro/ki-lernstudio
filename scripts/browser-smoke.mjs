@@ -118,7 +118,7 @@ try {
   assert.match(await evaluate("document.querySelector('#result').value"),/Mittelwert 7/);
 
   await navigate('#/pruefung','.case-list');
-  assert.equal(await evaluate("document.querySelectorAll('.case-list li').length"),8);
+  assert.equal(await evaluate("document.querySelectorAll('.case-list li').length"),9);
   await evaluate("document.querySelector('.case-list li a').click()");
   await wait('#case-form');
   await evaluate("document.querySelector('#task-0').value='5';document.querySelector('#task-1').value='60 %';document.querySelector('#task-2').value='70';document.querySelector('#case-form button').click()");
@@ -143,6 +143,58 @@ try {
   await evaluate("(()=>{const s=document.querySelector('#search');s.value='overfitting';s.dispatchEvent(new Event('input'))})()");
   assert.equal(await evaluate("document.querySelector('#matches').innerText"),'1 Eintrag');
 
+  // Kurztest: Antworten bleiben bei Navigation und Reload, Zeitablauf wertet auch leer aus.
+  await navigate('#/pruefungsmodus','#exam-start');
+  await evaluate("document.querySelector('#exam-start').click()");
+  await wait('#exam-form');
+  assert.match(await evaluate("document.querySelector('#exam-timer').innerText"),/Noch \d+:\d\d Minuten/);
+  await evaluate("document.querySelector('#exam-form input[name=q0][value=\"1\"]').click()");
+  await evaluate("location.hash='/'");
+  await wait('#topics-search');
+  await evaluate("location.hash='/pruefungsmodus'");
+  await wait('#exam-form');
+  assert.equal(await evaluate("document.querySelector('#exam-form input[name=q0]:checked')?.value"),'1');
+  await c('Page.reload');
+  await wait('#exam-form');
+  assert.equal(await evaluate("document.querySelector('#exam-form input[name=q0]:checked')?.value"),'1');
+  // Zeitablauf simulieren: Uhr im Browser vorstellen, der laufende Timer wertet aus.
+  await evaluate("(()=>{const realNow=Date.now;Date.now=()=>realNow()+11*60000})()");
+  await wait('.exam-review');
+  assert.match(await evaluate("document.querySelector('h1').innerText"),/^Ergebnis:/);
+  assert.match(await evaluate("document.querySelector('main').innerText"),/offen/);
+  assert.ok(await evaluate("document.querySelectorAll('.exam-review li').length>=9"));
+  assert.equal(await evaluate("Boolean(document.querySelector('#exam-timer'))"),false);
+  // Freiwillig leer abgeben im Ueben-ohne-Zeit-Modus.
+  await evaluate("document.querySelector('#exam-restart').click()");
+  await wait('#exam-start-practice');
+  await evaluate("document.querySelector('#exam-start-practice').click()");
+  await wait('#exam-form');
+  assert.equal(await evaluate("document.querySelector('h1').innerText"),'Üben ohne Zeitdruck');
+  assert.equal(await evaluate("document.querySelector('#exam-form').checkValidity()"),true);
+  await evaluate("document.querySelector('#exam-form button').click()");
+  await wait('.exam-review');
+  assert.match(await evaluate("document.querySelector('h1').innerText"),/^Ergebnis: 0 von 10 richtig/);
+  assert.equal(await evaluate("document.querySelectorAll('.exam-review li').length"),10);
+  await evaluate("document.querySelector('#exam-restart').click()");
+  await wait('#exam-retry-saved');
+  await evaluate("document.querySelector('#exam-retry-saved').click()");
+  await wait('#exam-form');
+  assert.equal(await evaluate("Boolean(document.querySelector('#exam-form input:checked'))"),false);
+  await evaluate("document.querySelector('#exam-abandon').click()");
+  await wait('#exam-start');
+
+  // DQR-6-Fall: alle Teilwerte inkl. Euro-Eingabe, Begründungs-Checklisten und Quellen.
+  await navigate('#/fall/defekt-entscheidung','#case-form');
+  assert.match(await evaluate("document.querySelector('.source-label').innerText"),/keine Originalprüfung/);
+  await evaluate("(()=>{const v=['5','75 %','85 %','1.200 €','2','90 %','78 %','800 €'];v.forEach((x,i)=>{document.querySelector('#task-'+i).value=x});document.querySelector('#case-form button').click()})()");
+  assert.match(await evaluate("document.querySelector('#case-feedback').innerText"),/^8 von 8/);
+  assert.equal(await evaluate("document.querySelectorAll('.case-reasoning-block').length"),4);
+  assert.ok(await evaluate("document.querySelectorAll('.case-sources a').length>=3"));
+  await navigate('#/pruefung','.dqr6-section');
+  const headings=await evaluate("[...document.querySelectorAll('h2')].map(h=>h.innerText).join(' | ')");
+  assert.match(headings,/Bachelor Professional DQR 6/);
+  assert.match(headings,/DQR-5-Material zum Üben/);
+
   await c('Emulation.setDeviceMetricsOverride',{width:721,height:812,deviceScaleFactor:1,mobile:false});
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.tab-dock')).position"),'static');
   const tablet=await evaluate("({width:innerWidth,navLeft:document.querySelector('.tab-dock').getBoundingClientRect().left,navRight:document.querySelector('.tab-dock').getBoundingClientRect().right,brand:document.querySelector('.brand').getBoundingClientRect().right,theme:document.querySelector('.theme-picker').getBoundingClientRect().left})");
@@ -165,7 +217,7 @@ try {
     await documentFrame();
     await writeFile(output+'-handy.png',Buffer.from((await c('Page.captureScreenshot',{format:'png'})).data,'base64'));
   }
-  for(const route of ['#/','#/labor/matrix','#/labor/boxplot','#/labor/iris','#/formeln','#/glossar','#/lektion/sigmoid','#/pruefung','#/fall/mangel','#/mitmachen']) {
+  for(const route of ['#/','#/labor/matrix','#/labor/boxplot','#/labor/iris','#/formeln','#/glossar','#/lektion/sigmoid','#/pruefung','#/fall/mangel','#/fall/defekt-entscheidung','#/pruefungsmodus','#/mitmachen']) {
     await navigate(route,'main h1');
     assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"),true,route);
   }
@@ -182,5 +234,5 @@ try {
   await navigate('#/labor/knn','#lab-0');
   assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"),true);
   assert.deepEqual(errors,[]);
-  console.log('Chromium OK: Themensuche, Fortschritt, aufklappbare Erklärung, Laboreingabe, Prüfungstraining, Formelsuche, Dunkelmodus und zehn Handyansichten.');
+  console.log('Chromium OK: Themensuche, Fortschritt, aufklappbare Erklärung, Laboreingabe, Kurztest mit offenem Abbruch, Prüfungstraining, DQR-6-Fall, Formelsuche, Dunkelmodus und zwölf Handyansichten.');
 } finally { ws.close(); browser.kill(); }
