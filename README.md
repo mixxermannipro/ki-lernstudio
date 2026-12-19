@@ -8,6 +8,7 @@ Eine interaktive Lernapp zur Weiterbildung in KI und maschinellem Lernen. Sie f�
 
 - Themenübersicht für KI-Grundlagen, Daten, Statistik, Regression, Modellbewertung, Bäume, kNN, Projekte, Recht und Lernpraxis
 - Aufklappbare Lektionen, Rechenlabore mit eigenen Werten, Formelsammlung und Glossar
+- Python-Simulator mit Erklärungen, Übungen und Musterlösungen: Python-Code läuft direkt im Browser (Mini-Python mit Variablen, Listen, Schleifen, Funktionen und `import math`), ohne Server und ohne Installation
 - Prüfungstraining mit Quellenbezug zum Kurs, zum DQR-5-Rahmenplan und zu DQR-4/5-Musteraufgaben
 - Hell- und Dunkelmodus, Bedienung per Touch und Tastatur
 - Lernfortschritt im Browser des jeweiligen Geräts
@@ -35,6 +36,7 @@ node --test
 - `public/exam-content.mjs` enthält die Zuordnung zu Prüfungsquellen und eigens formulierte Übungsfälle.
 - `public/reference.mjs` enthält Formeln und Begriffe.
 - `public/math.mjs` enthält gemeinsame Rechenfunktionen.
+- `public/python-simulator.mjs` ist ein kleiner, sicherer Python-Interpreter (Teilmenge von Python, ohne `eval`); `public/python-content.mjs` enthält die Übungen, Beispiele und Erklärungen, `public/python-ui.mjs` die Seite dazu.
 - `public/app.mjs` und `style.css` steuern Darstellung und Bedienung.
 
 ## Automatische Veröffentlichung

@@ -143,6 +143,29 @@ try {
   await evaluate("(()=>{const s=document.querySelector('#search');s.value='overfitting';s.dispatchEvent(new Event('input'))})()");
   assert.equal(await evaluate("document.querySelector('#matches').innerText"),'1 Eintrag');
 
+  await navigate('#/python','#py-code');
+  assert.equal(await evaluate("document.querySelectorAll('#py-select option').length"),10);
+  await evaluate("(()=>{const e=document.querySelector('#py-code');e.value='print(2 + 3)';document.querySelector('#py-run').click()})()");
+  assert.equal((await evaluate("document.querySelector('#py-output').innerText")).trim(),'5');
+  await evaluate("(()=>{const s=document.querySelector('#py-select');s.value='uebung:sigmoid-funktion';s.dispatchEvent(new Event('change'))})()");
+  assert.match(await evaluate("document.querySelector('#py-exercise-title').innerText"),/Sigmoid/);
+  assert.equal(await evaluate("document.querySelector('#py-check').hidden"),false);
+  await evaluate("document.querySelector('#py-load-solution').click()");
+  assert.match(await evaluate("document.querySelector('#py-code').value"),/return 1 \/ \(1 \+ math\.exp\(-z\)\)/);
+  await evaluate("document.querySelector('#py-run').click()");
+  assert.match(await evaluate("document.querySelector('#py-output').innerText"),/^0\.5/);
+  await evaluate("document.querySelector('#py-check').click()");
+  assert.match(await evaluate("document.querySelector('#py-feedback').innerText"),/^Richtig/);
+  assert.match(await evaluate("document.querySelector('#py-progress').innerText"),/^1 von /);
+  await evaluate("(()=>{const e=document.querySelector('#py-code');e.value='while True:\\n    pass';document.querySelector('#py-run').click()})()");
+  assert.match(await evaluate("document.querySelector('#py-output').innerText"),/zu viele Schritte/);
+  await evaluate("document.querySelector('#py-reset').click()");
+  assert.match(await evaluate("document.querySelector('#py-code').value"),/# TODO/);
+  await navigate('#/python?uebung=gini-funktion','#py-code');
+  assert.match(await evaluate("document.querySelector('#py-exercise-title').innerText"),/Gini/);
+  await navigate('#/lektion/sigmoid','#done');
+  assert.ok(await evaluate("[...document.querySelectorAll('a')].some(a=>a.href.includes('#/python?uebung=sigmoid-funktion'))"));
+
   await c('Emulation.setDeviceMetricsOverride',{width:721,height:812,deviceScaleFactor:1,mobile:false});
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.tab-dock')).position"),'static');
   const tablet=await evaluate("({width:innerWidth,navLeft:document.querySelector('.tab-dock').getBoundingClientRect().left,navRight:document.querySelector('.tab-dock').getBoundingClientRect().right,brand:document.querySelector('.brand').getBoundingClientRect().right,theme:document.querySelector('.theme-picker').getBoundingClientRect().left})");
@@ -165,7 +188,7 @@ try {
     await documentFrame();
     await writeFile(output+'-handy.png',Buffer.from((await c('Page.captureScreenshot',{format:'png'})).data,'base64'));
   }
-  for(const route of ['#/','#/labor/matrix','#/labor/boxplot','#/labor/iris','#/formeln','#/glossar','#/lektion/sigmoid','#/pruefung','#/fall/mangel','#/mitmachen']) {
+  for(const route of ['#/','#/labor/matrix','#/labor/boxplot','#/labor/iris','#/formeln','#/glossar','#/lektion/sigmoid','#/pruefung','#/fall/mangel','#/python','#/mitmachen']) {
     await navigate(route,'main h1');
     assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"),true,route);
   }
@@ -182,5 +205,5 @@ try {
   await navigate('#/labor/knn','#lab-0');
   assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth"),true);
   assert.deepEqual(errors,[]);
-  console.log('Chromium OK: Themensuche, Fortschritt, aufklappbare Erklärung, Laboreingabe, Prüfungstraining, Formelsuche, Dunkelmodus und zehn Handyansichten.');
+  console.log('Chromium OK: Themensuche, Fortschritt, aufklappbare Erklärung, Laboreingabe, Python-Simulator, Prüfungstraining, Formelsuche, Dunkelmodus und elf Handyansichten.');
 } finally { ws.close(); browser.kill(); }
