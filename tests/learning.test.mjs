@@ -11,6 +11,8 @@ import { answerValue } from '../public/study-ui.mjs';
 import { LEVELS, levelOf } from '../public/levels.mjs';
 import { feedbackUrl } from '../public/feedback.mjs';
 import { attemptExpired, buildExam, createAttempt, gradeExam, normalizeAnswer, sanitizeAttempt } from '../public/exam-mode.mjs';
+import { outputMatches, runPython } from '../public/python-simulator.mjs';
+import { pythonByLesson, pythonExamples, pythonExercises } from '../public/python-content.mjs';
 
 test('Sigmoid und Klassifikationsmetriken stimmen bei Beispielwerten und leeren Nennern', () => {
   assert.equal(sigmoid(0),0.5);
@@ -210,4 +212,67 @@ test('DQR-6-Fall: Prüfwerte stimmen mit unabhängiger Nachrechnung überein', (
   assert.ok(fall.sources.length >= 3 && fall.sources.every(s => s.url.startsWith('https://www.ihk.de/')));
   assert.equal(examDqr6.areas.length, 6);
   assert.ok(examDqr6.links.every(link => link.url.startsWith('https://www.ihk.de/')));
+});
+
+test('Python-Simulator führt die Kurskonstrukte mit den erwarteten Ergebnissen aus', () => {
+  const out = code => {
+    const result = runPython(code);
+    assert.equal(result.error, null, code + '\n' + result.error?.message);
+    return result.output;
+  };
+  assert.equal(out('print(1 + 2 * 3)'), '7\n');
+  assert.equal(out('x = 4\nprint(x / 2)'), '2\n');
+  assert.equal(out('werte = [2, 4, 6]\nsumme = 0\nfor w in werte:\n    summe += w\nprint(summe / len(werte))'), '4\n');
+  assert.equal(out('import math\ndef sigmoid(z):\n    return 1 / (1 + math.exp(-z))\nprint(round(sigmoid(0), 2))'), '0.5\n');
+  assert.equal(out('p = 0.5866\nif p >= 0.5:\n    print("positiv")\nelse:\n    print("negativ")'), 'positiv\n');
+  assert.equal(out('i = 0\nwhile i < 3:\n    i += 1\nprint(i)'), '3\n');
+  assert.equal(out('print(f"Summe {1 + 2}")'), 'Summe 3\n');
+  assert.equal(out('a, b = 1, 2\nprint(a + b)'), '3\n');
+  assert.equal(out('liste = []\nfor n in range(1, 4):\n    liste.append(n * n)\nprint(liste)'), '[1, 4, 9]\n');
+  assert.equal(out('print(sum([1, 2, 3]), len([1, 2, 3]))'), '6 3\n');
+  assert.equal(out('for i, w in enumerate(["a", "b"]):\n    print(i, w)'), '0 a\n1 b\n');
+  assert.equal(out('for a, b in zip([1, 2], ["x", "y"]):\n    print(a, b)'), '1 x\n2 y\n');
+  assert.equal(out('for i in range(3):\n    if i == 1:\n        continue\n    print(i)'), '0\n2\n');
+});
+
+test('Python-Simulator meldet Fehler verständlich und stoppt Endlosschleifen', () => {
+  assert.match(runPython('print(x)').error.message, /NameError.*nicht definiert.*Zeile 1/);
+  assert.match(runPython('print(1 / 0)').error.message, /ZeroDivisionError/);
+  assert.match(runPython('import os').error.message, /wird vom Simulator nicht unterstützt/);
+  assert.match(runPython('x = input()').error.message, /input\(\) gibt es im Simulator nicht/);
+  assert.match(runPython('print((1 +\n2))').output, /^3/);
+  const endless = runPython('while True:\n    pass');
+  assert.match(endless.error.message, /zu viele Schritte/);
+  assert.match(runPython('for i in range(3)\n    print(i)').error.message, /Doppelpunkt/);
+  assert.match(runPython('print("offen)').error.message, /nicht geschlossen/);
+  // Teilausgabe vor einem Fehler bleibt erhalten.
+  const partial = runPython('print("erst")\nprint(1 / 0)');
+  assert.equal(partial.output, 'erst\n');
+  assert.ok(partial.error);
+});
+
+test('Alle Python-Übungen sind lösbar, der Startcode erfüllt sie noch nicht', () => {
+  assert.ok(pythonExercises.length >= 6);
+  assert.equal(new Set(pythonExercises.map(e => e.id)).size, pythonExercises.length);
+  const lessonIds = new Set(modules.flatMap(m => m.lessons).map(l => l.id));
+  for (const exercise of pythonExercises) {
+    assert.ok(exercise.task && exercise.hint && exercise.expected.length, exercise.id);
+    assert.ok(exercise.steps.length >= 2 && exercise.steps.every(([h, b]) => h && b), exercise.id);
+    const solved = runPython(exercise.solution);
+    assert.equal(solved.error, null, exercise.id + ': ' + solved.error?.message);
+    assert.ok(outputMatches(solved.output, exercise.expected), exercise.id + ': ' + solved.output);
+    const started = runPython(exercise.starter);
+    assert.ok(started.error || !outputMatches(started.output, exercise.expected), exercise.id);
+    if (exercise.link.kind === 'lektion') assert.ok(lessonIds.has(exercise.link.id), exercise.id);
+    else assert.ok(Object.hasOwn(labs, exercise.link.id), exercise.id);
+  }
+  for (const [lessonId, exerciseId] of Object.entries(pythonByLesson)) {
+    assert.ok(lessonIds.has(lessonId), lessonId);
+    assert.ok(pythonExercises.some(e => e.id === exerciseId), exerciseId);
+  }
+  for (const example of pythonExamples) {
+    const result = runPython(example.code);
+    assert.equal(result.error, null, example.id + ': ' + result.error?.message);
+    assert.ok(result.output.trim(), example.id);
+  }
 });

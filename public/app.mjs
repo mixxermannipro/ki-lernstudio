@@ -8,6 +8,8 @@ import { LEVELS, levelLabel } from './levels.mjs';
 import { feedbackLinks, feedbackUrl } from './feedback.mjs';
 import { buildExam, gradeExam, examQuestion, createAttempt, sanitizeAttempt, attemptExpired, normalizeAnswer, EXAM_MINUTES, EXAM_STORAGE_KEY } from './exam-mode.mjs';
 import { bindCase, bindLab, casePage, chevron, disclosure, examPage, feedback, labWorkspace, link } from './study-ui.mjs';
+import { bindPython, pythonPage } from './python-ui.mjs';
+import { pythonByLesson, pythonExercises } from './python-content.mjs';
 
 const root = document.querySelector('main');
 const themePicker=document.querySelector('.theme-picker');
@@ -29,7 +31,7 @@ function save() {
   try {localStorage.setItem(storeKey,JSON.stringify(state));} catch { /* In a blocked browser the session still works. */ }
 }
 const status = id => state.done.includes(id);
-const titles = {home:'Themen',pruefung:'Prüfungstraining',pruefungsmodus:'Kurztest und Üben',feedback:'Feedback',labor:'Rechenlabor',formeln:'Formelsammlung',glossar:'Glossar',mitmachen:'Mitmachen'};
+const titles = {home:'Themen',pruefung:'Prüfungstraining',pruefungsmodus:'Kurztest und Üben',feedback:'Feedback',labor:'Rechenlabor',formeln:'Formelsammlung',glossar:'Glossar',mitmachen:'Mitmachen',python:'Python-Simulator'};
 const levelFilter = (lesson) => state.level==='alle'||lesson.level===state.level;
 const levelProgress = (level) => {
   const all=lessons.filter(l=>l.level===level);
@@ -79,7 +81,7 @@ function home() {
   const resume=recent===next?'Weiterlesen':count===0?'Lernpfad starten':'Lektion öffnen';
   return '<section class="hero"><div class="hero-copy"><h1>KI verstehen.<br>Selbst rechnen.</h1><p>Entdecke die Themen deiner Weiterbildung, rechne mit eigenen Zahlen und übe für die Prüfung.</p>'+
     '<ol class="how"><li><strong>Stufe wählen</strong> – Anfänger, Fortgeschritten oder Profi.</li><li><strong>Eine Lektion lesen</strong> und im Labor selbst rechnen.</li><li><strong>Selbstcheck lösen</strong> und als erledigt markieren.</li></ol>'+
-    '<div class="actions">'+link('lektion/'+next.id,resume,'primary')+link('pruefungsmodus','Kurztest starten','secondary')+'</div>'+
+    '<div class="actions">'+link('lektion/'+next.id,resume,'primary')+link('pruefungsmodus','Kurztest starten','secondary')+link('python','Python-Simulator','secondary')+'</div>'+
     (recent?'<p class="resume-label">'+(recent===next?'Zuletzt geöffnet':'Nächste Lektion')+' · '+next.title+'</p>':'')+'</div>'+
     '<figure class="hero-demo" aria-labelledby="preview-title"><div class="demo-top"><figcaption id="preview-title">Sigmoid</figcaption><output id="preview-value" for="preview-z"></output></div>'+
     '<div id="preview-chart"></div><label class="range-label" for="preview-z"><span>Rohwert z</span><output id="preview-z-value" for="preview-z"></output></label>'+
@@ -102,6 +104,7 @@ function home() {
 
 function lessonPage(lesson) {
   const q=lesson.quiz;
+  const pythonExercise=pythonExercises.find(item=>item.id===pythonByLesson[lesson.id]);
   const next=lesson.module.lessons[lesson.module.lessons.findIndex(item=>item.id===lesson.id)+1];
   const exam=examByLesson.get(lesson.id);
   const location=lesson.module.lessons.findIndex(item=>item.id===lesson.id)+1;
@@ -114,6 +117,7 @@ function lessonPage(lesson) {
     lesson.steps.map(([name,body],i)=>'<li>'+disclosure(name,'<p>'+body+'</p>',i===0)+'</li>').join('')+'</ol></section>'+
     (lesson.lab?labWorkspace(lesson.lab,true):'')+
     (lesson.id==='training'?link('labor/batch','Batch-Training mit zwei Fällen ausprobieren','secondary'):'')+
+    (pythonExercise?'<section class="quiz"><h2>Im Python-Simulator nachbauen</h2><p>Diese Rechnung kannst du als Python-Code ausführen und mit eigenen Werten ausprobieren.</p>'+link('python?uebung='+pythonExercise.id,'Übung öffnen: '+pythonExercise.title,'secondary')+'</section>':'')+
     (exam?'<section class="exam-context">'+disclosure('Prüfungsbezug','<p class="source-label">'+exam.evidence+'</p><p>'+exam.action+'</p>'+link('pruefung','Prüfungstraining öffnen','back'))+'</section>':'')+
     '<section class="quiz"><h2>Selbstcheck</h2><form id="quiz"><fieldset><legend>'+q.prompt+'</legend>'+
     q.choices.map((choice,i)=>'<label><input name="choice" type="radio" value="'+i+'" required> '+choice+'</label>').join('')+'</fieldset>'+
@@ -286,7 +290,7 @@ function bindTopicSearch() {
 
 }
 
-function wire(type,lesson,key,examCase) {
+function wire(type,lesson,key,examCase,pythonStart=null) {
   document.querySelectorAll('[data-jump]').forEach(button=>button.addEventListener('click',()=>{
     focusSection(document.getElementById(button.dataset.jump));
   }));
@@ -389,6 +393,7 @@ function wire(type,lesson,key,examCase) {
     bindLab(key);
   }
   if(type==='fall'&&examCase)bindCase(examCase);
+  if(type==='python')bindPython(pythonStart);
   if(type==='formeln'||type==='glossar') {
     const search=document.querySelector('#search'), entries=[...document.querySelectorAll('[data-entry]')];
     const values=entries.map(el=>normalize(el.textContent));
@@ -404,14 +409,15 @@ function wire(type,lesson,key,examCase) {
 function render(moveFocus=false) {
   const hash=location.hash;
   if(hash==='#content') return;
-  const [,page,id]=hash.split('/');
+  const pythonStart=new URLSearchParams(hash.split('?')[1]??'').get('uebung');
+  const [,page,id]=hash.split('?')[0].split('/');
   const type=page||'home';
   const lesson=lessonById.get(id);
   const examCase=examCases.find(item=>item.id===id);
   const key=Object.hasOwn(labs,id)?id:'sigmoid';
   const isLab=type==='labor'&&(!id||Object.hasOwn(labs,id));
   const body=type==='home'?home():type==='lektion'&&lesson?lessonPage(lesson):isLab?labPage(key):
-    type==='formeln'||type==='glossar'?referencePage(type):type==='pruefung'?examPage(lessonById):type==='pruefungsmodus'?examModePage():type==='feedback'?feedbackPage():type==='fall'&&examCase?casePage(examCase):type==='mitmachen'?
+    type==='formeln'||type==='glossar'?referencePage(type):type==='pruefung'?examPage(lessonById):type==='pruefungsmodus'?examModePage():type==='feedback'?feedbackPage():type==='python'?pythonPage():type==='fall'&&examCase?casePage(examCase):type==='mitmachen'?
     '<section class="reading"><h1>Mitmachen</h1><p class="intro">Habt ihr einen leichteren Rechenweg, eine zusätzliche Übung oder einen Fehler entdeckt? Teilt euren Vorschlag im öffentlichen GitHub-Projekt.</p><div class="actions"><a class="primary" href="'+repo+'">Repository auf GitHub</a><a class="secondary" href="'+repo+'/blob/main/CONTRIBUTING.md">Beitragsanleitung</a><a class="secondary" href="'+repo+'/issues/new">Fehler oder Idee melden</a></div></section>':
     '<section class="reading"><h1>Seite nicht gefunden</h1>'+link('','Zum Lernpfad','primary')+'</section>';
   const labSelectFocused=document.activeElement?.id==='lab-select';
@@ -426,7 +432,7 @@ function render(moveFocus=false) {
     const active=nav.dataset.nav===(type==='lektion'?'home':type==='fall'||type==='pruefungsmodus'?'pruefung':type);
     if(active)nav.setAttribute('aria-current','page');else nav.removeAttribute('aria-current');
   });
-  wire(isLab?type:type==='labor'||type==='lektion'&&!lesson?'missing':type,lesson,key,examCase);
+  wire(isLab?type:type==='labor'||type==='lektion'&&!lesson?'missing':type,lesson,key,examCase,pythonStart?'uebung:'+pythonStart:null);
   if(moveFocus){
     if(labSelectFocused&&isLab)document.querySelector('#lab-select').focus();
     else root.focus({preventScroll:true});
