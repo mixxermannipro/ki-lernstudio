@@ -37,13 +37,22 @@ import {
 } from './adaptive';
 import { normalizeGerman, searchDocuments } from './search';
 import {
+  applyChoiceOrder,
   buildExamQuestions,
+  buildExamSet,
   createExamAttempt,
+  createSeededRandom,
   gradeExam,
+  hashSeed,
   isAttemptExpired,
   normalizeChoiceAnswer,
+  resolveAttemptQuestions,
   sanitizeExamAttempt,
+  shuffleIndices,
 } from './examEngine';
+import { gradePythonOutput } from './pythonSimulator';
+import { sanitizeCaseDraft } from './adaptive';
+import { COMPETENCE_MATRIX, EXAM_FORMATS } from '../data/competenceMatrix';
 import { outputMatches, runPython } from './pythonSimulator';
 import {
   applyRubberBand,
@@ -523,3 +532,91 @@ test('High-refresh-rate parity: 60Hz, 120Hz, and 240Hz produce identical spring 
 
 
 
+
+
+test('Exam choice shuffling: seeded, stable, blind first option does not win', () => {
+  const set1 = buildExamSet(ALL_EXAM_QUESTIONS, 10, 42);
+  const set2 = buildExamSet(ALL_EXAM_QUESTIONS, 10, 42);
+  assert.deepEqual(set1.questions.map((q) => [q.id, q.correct]), set2.questions.map((q) => [q.id, q.correct]));
+  assert.deepEqual(set1.choiceOrders, set2.choiceOrders);
+  // Correct answer is not always at position 1 (the P0 bug)
+  const correctPositions = set1.questions.map((q) => q.correct);
+  assert.ok(correctPositions.some((p) => p !== 0), 'Expected at least one correct answer away from position 0');
+  assert.ok(correctPositions.some((p) => p > 0));
+  // Blind "always first displayed option" must not score 10/10
+  const blind = gradeExam(set1.questions, set1.questions.map(() => 0));
+  assert.ok(blind.score < set1.questions.length, `Blind first-choice scored ${blind.score}/${set1.questions.length}`);
+  // Every choiceOrder is a true permutation
+  for (const q of set1.questions) {
+    assert.deepEqual([...set1.choiceOrders[q.id]].sort((a, b) => a - b), [0, 1, 2, 3].slice(0, q.choices.length));
+  }
+  // Grading follows the displayed order; source questions are not mutated
+  const base = ALL_EXAM_QUESTIONS[0];
+  const before = { choices: [...base.choices], correct: base.correct };
+  const shuffled = applyChoiceOrder(base, shuffleIndices(base.choices.length, createSeededRandom(7)));
+  assert.deepEqual({ choices: base.choices, correct: base.correct }, before);
+  assert.equal(shuffled.choices[shuffled.correct], before.choices[before.correct]);
+  // Attempt round-trip: stored orders rebuild exactly the same display
+  const attempt = sanitizeExamAttempt({
+    questionIds: set1.questions.map((q) => q.id),
+    answers: set1.questions.map(() => null),
+    mode: 'kurztest', stageFilter: 'alle', startedAt: 1000, endsAt: 999999,
+    choiceOrders: set1.choiceOrders, seed: 42,
+  });
+  assert.ok(attempt);
+  const rebuilt = resolveAttemptQuestions(attempt!, new Map(ALL_EXAM_QUESTIONS.map((q) => [q.id, q])));
+  assert.deepEqual(rebuilt.map((q) => [q.id, q.choices, q.correct]), set1.questions.map((q) => [q.id, q.choices, q.correct]));
+  // Duplicate / out-of-range orders are dropped, not trusted
+  const bad = sanitizeExamAttempt({ questionIds: ['a'], answers: [null], mode: 'ueben', choiceOrders: { a: [0, 0, 2] } });
+  assert.ok(bad && bad.choiceOrders === undefined);
+  // buildExamQuestions with a fixed RNG is deterministic too
+  assert.deepEqual(
+    buildExamQuestions(ALL_EXAM_QUESTIONS, 5, createSeededRandom(99)).map((q) => q.id),
+    buildExamQuestions(ALL_EXAM_QUESTIONS, 5, createSeededRandom(99)).map((q) => q.id)
+  );
+  assert.ok(hashSeed('a') !== hashSeed('b'));
+});
+
+test('Python strict grading: numeric tokens, not substrings', () => {
+  assert.equal(gradePythonOutput('2', ['2']).pass, true);
+  assert.equal(gradePythonOutput('12', ['2']).pass, false);
+  assert.equal(gradePythonOutput('print(12)', ['2']).pass, false);
+  assert.equal(gradePythonOutput('0.7071067811865476', ['0.7071']).pass, true);
+  assert.equal(gradePythonOutput('6144\n4.6875', ['6144', '4.6875']).pass, true);
+  assert.equal(gradePythonOutput('6144', ['6144', '4.6875']).pass, false);
+  assert.equal(gradePythonOutput('Wert: 0,5', ['0.5']).pass, true); // German decimal comma in output is accepted
+  // Equivalent solution: extra output lines are fine
+  assert.equal(gradePythonOutput('Ergebnis\n2\nfertig', ['2']).pass, true);
+  // Every real exercise solution passes strict grading
+  for (const ex of ALL_PYTHON_EXERCISES) {
+    const run = runPython(ex.solution);
+    assert.equal(run.error, null, `${ex.id} solution errored`);
+    assert.equal(gradePythonOutput(run.output, ex.expected).pass, true, `${ex.id} strict grade failed: ${run.output}`);
+  }
+});
+
+test('Search: typo without umlaut / missing letter still finds Überanpassung', () => {
+  assert.ok(searchDocuments(SEARCH_DOCUMENTS, 'uberapassung').length >= 1);
+  assert.ok(searchDocuments(SEARCH_DOCUMENTS, 'ueberanpassung').length >= 1);
+  assert.ok(searchDocuments(SEARCH_DOCUMENTS, 'Recall').length >= 1);
+  assert.ok(searchDocuments(SEARCH_DOCUMENTS, 'Trefferquote').length >= 1);
+});
+
+test('Competence matrix: unique ids, lesson references exist, formats separated', () => {
+  assert.equal(new Set(COMPETENCE_MATRIX.map((e) => e.id)).size, COMPETENCE_MATRIX.length);
+  for (const e of COMPETENCE_MATRIX) {
+    assert.ok(['belegt', 'kursbezogen belegt', 'ergaenzend', 'offen'].includes(e.coverage), e.id);
+    assert.ok(e.source.length > 5 && e.learningGoal.length > 10, e.id);
+    for (const lid of e.lessonIds) assert.ok(ALL_LESSONS.some((l) => l.id === lid), `${e.id} -> ${lid}`);
+  }
+  assert.deepEqual(EXAM_FORMATS.map((f) => f.profile).sort(), ['dqr5', 'dqr6', 'zq']);
+  assert.match(EXAM_FORMATS.find((f) => f.profile === 'zq')!.duration, /60/);
+});
+
+test('Case draft sanitization keeps valid drafts, rejects corrupt ones', () => {
+  const ok = sanitizeCaseDraft({ inputs: ['0,5', ''], notes: { 0: 'Begründung' }, checkedRubric: { '0-1': true }, updatedAt: 5 });
+  assert.deepEqual(ok?.inputs, ['0,5', '']);
+  assert.equal(sanitizeCaseDraft({ inputs: 'kaputt' }), null);
+  assert.equal(sanitizeCaseDraft(null), null);
+  assert.equal(sanitizeCaseDraft({ inputs: [1] }), null);
+});

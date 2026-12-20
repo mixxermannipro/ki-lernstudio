@@ -291,6 +291,43 @@ export const LEGACY_MAIN_KEY = 'ki-lernstudio:v1';
 export const LEGACY_EXAM_KEY = 'ki-lernstudio:pruefung:v1';
 export const LEGACY_PYTHON_KEY = 'ki-lernstudio:python:v1';
 
+export interface CaseDraft {
+  inputs: string[];
+  notes: Record<number, string>;
+  checkedRubric: Record<string, boolean>;
+  showSolutionIdx: Record<number, boolean>;
+  updatedAt: number;
+}
+
+export function sanitizeCaseDraft(raw: unknown): CaseDraft | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const d = raw as Record<string, unknown>;
+  if (!Array.isArray(d.inputs) || !d.inputs.every((v) => typeof v === 'string')) return null;
+  if (!d.notes || typeof d.notes !== 'object' || Array.isArray(d.notes)) return null;
+  if (!d.checkedRubric || typeof d.checkedRubric !== 'object' || Array.isArray(d.checkedRubric)) return null;
+  const notes: Record<number, string> = {};
+  for (const [k, v] of Object.entries(d.notes as Record<string, unknown>)) {
+    if (/^\d+$/.test(k) && typeof v === 'string') notes[Number(k)] = v;
+  }
+  const checkedRubric: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(d.checkedRubric as Record<string, unknown>)) {
+    if (typeof v === 'boolean') checkedRubric[k] = v;
+  }
+  const showSolutionIdx: Record<number, boolean> = {};
+  if (d.showSolutionIdx && typeof d.showSolutionIdx === 'object') {
+    for (const [k, v] of Object.entries(d.showSolutionIdx as Record<string, unknown>)) {
+      if (/^\d+$/.test(k) && typeof v === 'boolean') showSolutionIdx[Number(k)] = v;
+    }
+  }
+  return {
+    inputs: [...(d.inputs as string[])],
+    notes,
+    checkedRubric,
+    showSolutionIdx,
+    updatedAt: typeof d.updatedAt === 'number' ? d.updatedAt : 0,
+  };
+}
+
 export interface AppPersistedState {
   version: 2;
   theme: ThemeMode;
@@ -304,6 +341,7 @@ export interface AppPersistedState {
   examWrongIds: string[];
   pythonDone: string[];
   pythonCode: Record<string, string>;
+  caseDrafts: Record<string, CaseDraft>;
   migratedLegacyCount: number;
 }
 
@@ -321,6 +359,7 @@ export function createDefaultState(): AppPersistedState {
     examWrongIds: [],
     pythonDone: [],
     pythonCode: {},
+    caseDrafts: {},
     migratedLegacyCount: 0,
   };
 }
@@ -354,6 +393,16 @@ export function loadPersistedState(validLessonIds: Set<string>): AppPersistedSta
         pythonDone: Array.isArray(parsed?.pythonDone) ? parsed.pythonDone : [],
         pythonCode:
           parsed?.pythonCode && typeof parsed.pythonCode === 'object' ? parsed.pythonCode : {},
+        caseDrafts: (() => {
+          const drafts: Record<string, CaseDraft> = {};
+          if (parsed?.caseDrafts && typeof parsed.caseDrafts === 'object') {
+            for (const [id, raw] of Object.entries(parsed.caseDrafts as Record<string, unknown>)) {
+              const draft = sanitizeCaseDraft(raw);
+              if (draft) drafts[id] = draft;
+            }
+          }
+          return drafts;
+        })(),
       };
     }
 

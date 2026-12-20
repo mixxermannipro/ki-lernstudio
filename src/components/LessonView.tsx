@@ -18,6 +18,7 @@ import {
   STAGE_SHORT,
 } from '../data/catalog';
 import { evaluateNumericAnswer, pickPracticeVariant, type NumericEvaluation } from '../lib/adaptive';
+import { createSeededRandom, hashSeed, shuffleIndices } from '../lib/examEngine';
 import { fmt } from '../lib/math';
 import type { ErrorTypeId, LessonUnit } from '../types/learning';
 
@@ -62,6 +63,13 @@ export function LessonView({
   const prevLesson = lessonIndex > 0 ? ALL_LESSONS[lessonIndex - 1] : null;
   const nextLesson = lessonIndex >= 0 && lessonIndex < ALL_LESSONS.length - 1 ? ALL_LESSONS[lessonIndex + 1] : null;
 
+  const quizOrder = useMemo(
+    () => shuffleIndices(lesson.quiz.choices.length, createSeededRandom(hashSeed(`${lesson.id}:${variantIdx}`))),
+    [lesson.id, lesson.quiz.choices.length, variantIdx]
+  );
+  const displayedChoices = quizOrder.map((origIdx) => lesson.quiz.choices[origIdx]);
+  const displayedCorrect = quizOrder.indexOf(lesson.quiz.correct);
+
   const activeTask = useMemo(() => {
     if (!lesson.practiceTasks || lesson.practiceTasks.length === 0) return null;
     return pickPracticeVariant(lesson.practiceTasks, variantIdx);
@@ -87,9 +95,9 @@ export function LessonView({
     setShowSolution(false);
   };
 
-  const handleQuizSelect = (idx: number) => {
-    setQuizChoice(idx);
-    if (idx === lesson.quiz.correct) {
+  const handleQuizSelect = (displayIdx: number) => {
+    setQuizChoice(displayIdx);
+    if (displayIdx === displayedCorrect) {
       onResolveMistake(lesson.id, lesson.quiz.errorType);
     } else {
       onRecordMistake(lesson.quiz.errorType, lesson.id, undefined, lesson.quiz.feedback);
@@ -441,9 +449,9 @@ export function LessonView({
             </p>
 
             <div className="space-y-2.5">
-              {lesson.quiz.choices.map((choice, idx) => {
+              {displayedChoices.map((choice, idx) => {
                 const selected = quizChoice === idx;
-                const isCorrect = idx === lesson.quiz.correct;
+                const isCorrect = idx === displayedCorrect;
                 return (
                   <motion.button
                     key={choice}
@@ -470,12 +478,12 @@ export function LessonView({
                 animate={{ opacity: 1, y: 0 }}
                 role="status"
                 className={`rounded-2xl p-4 text-sm border ${
-                  quizChoice === lesson.quiz.correct
+                  quizChoice === displayedCorrect
                     ? 'bg-emerald-500/12 border-emerald-500/40 text-emerald-900 dark:text-emerald-200'
                     : 'bg-rose-500/12 border-rose-500/40 text-rose-900 dark:text-rose-200'
                 }`}
               >
-                <strong>{quizChoice === lesson.quiz.correct ? 'Richtig! ' : 'Noch nicht: '}</strong>
+                <strong>{quizChoice === displayedCorrect ? 'Richtig! ' : 'Noch nicht: '}</strong>
                 {lesson.quiz.feedback}
               </motion.div>
             )}

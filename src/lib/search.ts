@@ -123,9 +123,11 @@ function editDistanceCapped(a: string, b: string, maxDist = 2): number {
 function expandTerm(term: string): string[] {
   const expanded = new Set<string>([term]);
   for (const [key, list] of Object.entries(SYNONYMS)) {
-    if (key === term || (term.length >= 4 && key.startsWith(term))) {
-      list.forEach((syn) => expanded.add(syn));
-    }
+    const nearKey =
+      key === term ||
+      (term.length >= 4 && key.startsWith(term)) ||
+      (term.length >= 5 && editDistanceCapped(term, key, 2) <= 2);
+    if (nearKey) list.forEach((syn) => expanded.add(syn));
   }
   return [...expanded];
 }

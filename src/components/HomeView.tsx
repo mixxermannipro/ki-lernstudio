@@ -76,6 +76,26 @@ export function HomeView({
 
   return (
     <div className="space-y-10">
+      <section aria-label="Lernpfad wählen" className="space-y-3">
+        <h2 className="text-lg font-bold text-slate-900 dark:text-white">Wohin willst du?</h2>
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { title: 'Ich lerne Grundlagen', sub: 'ZQ A–D: Begriffe, Daten, erste ML-Ideen · Einstieg', route: '#/lektion/landkarte', cta: 'Grundlagen starten' },
+            { title: 'Ich trainiere für DQR 5', sub: 'Berufsspezialist/in: Metriken, Fehlerkosten, Modelle im Betrieb', route: '#/lektion/metriken-fehlerkosten', cta: 'DQR 5 starten' },
+            { title: 'Ich trainiere für DQR 6', sub: 'Bachelor Professional: Transformer, RAG, Transferfälle', route: '#/lektion/rag-llm-evaluation', cta: 'DQR 6 starten' },
+            { title: 'Ich will etwas nachschlagen', sub: 'Formeln und Begriffe – ohne Kurszwang', route: '#/wissen', cta: 'Nachschlagen' },
+          ].map((card) => (
+            <button key={card.title} type="button" onClick={() => onNavigate(card.route)}
+              className="text-left rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/70 bg-white/70 dark:bg-slate-900/50 min-h-[44px]">
+              <span className="block text-sm font-semibold text-slate-900 dark:text-white">{card.title}</span>
+              <span className="block text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">{card.sub}</span>
+              <span className="block text-xs font-semibold text-sky-700 dark:text-sky-400 mt-2">{card.cta} →</span>
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">Die Wahl ist nur ein Einstieg – du kannst jederzeit wechseln. Fortschritt bleibt lokal im Browser.</p>
+      </section>
+
       {/* Hero Section: Fast 2-click entry into DQR 5, DQR 6, or Fehlerwiederholung */}
       <section className="glass-panel rounded-[2rem] p-6 sm:p-9">
         <div className="space-y-6">
