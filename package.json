@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
+    "build:pages": "vite build --outDir public --emptyOutDir",
     "lint": "tsc --noEmit && eslint src",
     "test": "npx tsx --test src/lib/learning.test.ts",
     "preview": "vite preview --port=3000 --host=0.0.0.0"

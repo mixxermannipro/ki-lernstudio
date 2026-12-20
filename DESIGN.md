@@ -1,6 +1,6 @@
 # Gestaltung des KI-Lernstudios
 
-Die Oberfläche folgt der kompakten Lernansicht des ersten Themenstands. Helle Flächen bleiben weiß oder neutralgrau. Der Dunkelmodus nutzt Schwarz als Grundfläche. Eingaben und Diagramme heben sich mit leicht helleren, fast schwarzen Flächen ab. Blau kennzeichnet aktive Bedienelemente und ausgewählte Diagrammwerte. Eine Systemschrift sorgt für vertraute Formen.
+Die Oberfläche folgt dem Apple-Design: Systemschrift, ruhige Weißflächen (#F5F5F7), solide Karten mit feiner Trennlinie, Blau (#0071E3) nur für aktive Elemente, Dunkelmodus mit Schwarz als Grundfläche. Frostiges Glas bleibt auf die Navigation beschränkt. Die Startseite führt in vier Schritten (Lesen, Rechnen, Labor, Prüfung) durch die App, damit jederzeit klar ist, wo es hingeht.
 
 Die Startseite verbindet den Wiedereinstieg mit einer interaktiven Sigmoid-Kurve. Darunter stehen Themensuche und Lektionen. Am Handy liegt die Hauptnavigation am unteren Rand in einer schwebenden Pille mit Symbolen und kurzen Textlabels. Der Seitenfuß bleibt oberhalb der Pille erreichbar. Am Desktop stehen die Textlinks wie gewohnt oben in der Kopfleiste. Formeln, Prüfungsfälle und Eingabeflächen bleiben ruhig und gut lesbar.
 
