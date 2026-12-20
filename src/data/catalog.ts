@@ -1,10 +1,12 @@
 import { DQR5_LESSONS, DQR5_MODULES } from './curriculumDqr5';
 import { DQR6_LESSONS, DQR6_MODULES } from './curriculumDqr6';
+import { EXPANSION_DQR5_LESSONS, EXPANSION_DQR5_MODULES } from './courseExpansionDqr5';
+import { EXPANSION_DQR6_LESSONS, EXPANSION_DQR6_MODULES } from './courseExpansionDqr6';
 import {
-  EXAM_CASES,
-  FORMULAS,
-  GLOSSARY,
-  PYTHON_EXERCISES,
+  ALL_EXAM_CASES,
+  ALL_FORMULAS,
+  ALL_GLOSSARY,
+  ALL_PYTHON_EXERCISES,
 } from './referenceAndExam';
 import type {
   DifficultyLevel,
@@ -207,8 +209,18 @@ export const LAB_CATALOG: LabDescriptor[] = [
   },
 ];
 
-export const ALL_MODULES: LearningModule[] = [...DQR5_MODULES, ...DQR6_MODULES];
-export const ALL_LESSONS: LessonUnit[] = [...DQR5_LESSONS, ...DQR6_LESSONS];
+export const ALL_MODULES: LearningModule[] = [
+  ...DQR5_MODULES,
+  ...DQR6_MODULES,
+  ...EXPANSION_DQR5_MODULES,
+  ...EXPANSION_DQR6_MODULES,
+].sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1));
+export const ALL_LESSONS: LessonUnit[] = [
+  ...DQR5_LESSONS,
+  ...DQR6_LESSONS,
+  ...EXPANSION_DQR5_LESSONS,
+  ...EXPANSION_DQR6_LESSONS,
+];
 
 export const MODULE_BY_ID = new Map<string, LearningModule>(
   ALL_MODULES.map((m) => [m.id, m])
@@ -313,7 +325,7 @@ export const SEARCH_DOCUMENTS: SearchDocument[] = [
       keywords: lab.keywords,
     })
   ),
-  ...EXAM_CASES.map(
+  ...ALL_EXAM_CASES.map(
     (c): SearchDocument => ({
       id: `case:${c.id}`,
       kind: 'fall',
@@ -327,7 +339,7 @@ export const SEARCH_DOCUMENTS: SearchDocument[] = [
       keywords: [...c.sourceIds, ...c.ihkAreas, 'betriebsfall', 'situationsklausur', 'prüfung'],
     })
   ),
-  ...FORMULAS.map(
+  ...ALL_FORMULAS.map(
     (f): SearchDocument => ({
       id: `formula:${f.id}`,
       kind: 'formel',
@@ -340,7 +352,7 @@ export const SEARCH_DOCUMENTS: SearchDocument[] = [
       keywords: [f.equation, f.sourceId ?? '', 'formel'],
     })
   ),
-  ...GLOSSARY.map(
+  ...ALL_GLOSSARY.map(
     (g): SearchDocument => ({
       id: `glossary:${g.term}`,
       kind: 'glossar',
@@ -353,7 +365,7 @@ export const SEARCH_DOCUMENTS: SearchDocument[] = [
       keywords: [g.term, g.sourceId ?? '', 'glossar', 'definition'],
     })
   ),
-  ...PYTHON_EXERCISES.map(
+  ...ALL_PYTHON_EXERCISES.map(
     (ex): SearchDocument => ({
       id: `python:${ex.id}`,
       kind: 'python',

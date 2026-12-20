@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight, Search } from 'lucide-react';
-import { FORMULAS, GLOSSARY } from '../data/referenceAndExam';
+import { ALL_FORMULAS, ALL_GLOSSARY } from '../data/referenceAndExam';
 import { STAGE_SHORT } from '../data/catalog';
 import { normalizeGerman } from '../lib/search';
 import type { DqrStage } from '../types/learning';
@@ -25,7 +25,7 @@ export function KnowledgeView({
 
   const visibleFormulas = useMemo(
     () =>
-      FORMULAS.filter((f) => {
+      ALL_FORMULAS.filter((f) => {
         if (stage !== 'alle' && f.stage !== stage) return false;
         if (!normFilter) return true;
         return normalizeGerman(`${f.name} ${f.equation} ${f.symbols} ${f.example} ${f.sourceId ?? ''}`).includes(
@@ -37,7 +37,7 @@ export function KnowledgeView({
 
   const visibleGlossary = useMemo(
     () =>
-      GLOSSARY.filter((g) => {
+      ALL_GLOSSARY.filter((g) => {
         if (stage !== 'alle' && g.stage !== stage) return false;
         if (!normFilter) return true;
         return normalizeGerman(`${g.term} ${g.definition} ${g.sourceId ?? ''}`).includes(normFilter);
@@ -61,8 +61,8 @@ export function KnowledgeView({
           <div role="tablist" aria-label="Bereich wählen" className="inline-flex rounded-2xl p-1 glass-subtle isolate">
             {(
               [
-                { id: 'formeln', label: `Formeln (${FORMULAS.length})` },
-                { id: 'glossar', label: `Glossar (${GLOSSARY.length})` },
+                { id: 'formeln', label: `Formeln (${ALL_FORMULAS.length})` },
+                { id: 'glossar', label: `Glossar (${ALL_GLOSSARY.length})` },
               ] as const
             ).map((t) => (
               <button

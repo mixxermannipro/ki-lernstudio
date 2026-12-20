@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { CheckCircle2, HelpCircle, Play, RotateCcw } from 'lucide-react';
-import { PYTHON_EXAMPLES, PYTHON_EXERCISES } from '../data/referenceAndExam';
+import { PYTHON_EXAMPLES, ALL_PYTHON_EXERCISES } from '../data/referenceAndExam';
 import { LEVEL_LABELS, STAGE_SHORT } from '../data/catalog';
 import { outputMatches, runPython, type PythonRunResult } from '../lib/pythonSimulator';
 
@@ -21,12 +21,12 @@ export function PythonLabView({
   onMarkDone,
 }: PythonLabViewProps) {
   const [selectedId, setSelectedId] = useState<string>(
-    initialExerciseId && PYTHON_EXERCISES.some((e) => e.id === initialExerciseId)
+    initialExerciseId && ALL_PYTHON_EXERCISES.some((e) => e.id === initialExerciseId)
       ? initialExerciseId
-      : PYTHON_EXERCISES[0].id
+      : ALL_PYTHON_EXERCISES[0].id
   );
   const exercise =
-    PYTHON_EXERCISES.find((e) => e.id === selectedId) ?? PYTHON_EXERCISES[0];
+    ALL_PYTHON_EXERCISES.find((e) => e.id === selectedId) ?? ALL_PYTHON_EXERCISES[0];
 
   const [code, setCode] = useState<string>(() => savedCode[exercise.id] ?? exercise.starter);
   const [result, setResult] = useState<PythonRunResult | null>(null);
@@ -34,7 +34,7 @@ export function PythonLabView({
   const [showHint, setShowHint] = useState(false);
 
   useEffect(() => {
-    if (initialExerciseId && PYTHON_EXERCISES.some((e) => e.id === initialExerciseId)) {
+    if (initialExerciseId && ALL_PYTHON_EXERCISES.some((e) => e.id === initialExerciseId)) {
       setSelectedId(initialExerciseId);
     }
   }, [initialExerciseId]);
@@ -93,7 +93,7 @@ export function PythonLabView({
             Lokaler Browser-Simulator · Ohne Server & ohne Anmeldung
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white mt-1 text-balance">
-            Python für KI & ML ({doneIds.length}/{PYTHON_EXERCISES.length} gelöst)
+            Python für KI & ML ({doneIds.length}/{ALL_PYTHON_EXERCISES.length} gelöst)
           </h1>
         </div>
 
@@ -117,7 +117,7 @@ export function PythonLabView({
 
       {/* Exercise Picker */}
       <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-        {PYTHON_EXERCISES.map((ex) => {
+        {ALL_PYTHON_EXERCISES.map((ex) => {
           const active = ex.id === exercise.id;
           const solved = doneSet.has(ex.id);
           return (

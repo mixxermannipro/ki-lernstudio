@@ -16,7 +16,7 @@ import {
   STAGE_SHORT,
 } from '../data/catalog';
 import {
-  EXAM_CASES,
+  ALL_EXAM_CASES,
   IHK_AREAS,
   IHK_FORMAT_INFO,
   IHK_PAGE_URL,
@@ -91,14 +91,14 @@ export function ExamStudioView({
   const [tab, setTab] = useState<ExamStudioTab>(initialCaseId ? 'faelle' : initialTab);
   const [stageChoice, setStageChoice] = useState<'alle' | DqrStage>('alle');
   const [selectedCaseId, setSelectedCaseId] = useState<string>(
-    initialCaseId && EXAM_CASES.some((c) => c.id === initialCaseId)
+    initialCaseId && ALL_EXAM_CASES.some((c) => c.id === initialCaseId)
       ? initialCaseId
-      : EXAM_CASES[0].id
+      : ALL_EXAM_CASES[0].id
   );
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    if (initialCaseId && EXAM_CASES.some((c) => c.id === initialCaseId)) {
+    if (initialCaseId && ALL_EXAM_CASES.some((c) => c.id === initialCaseId)) {
       setTab('faelle');
       setSelectedCaseId(initialCaseId);
     } else if (initialTab) {
@@ -185,7 +185,7 @@ export function ExamStudioView({
     return gradeExam(qs, examFinishedAttempt.answers);
   }, [examFinishedAttempt]);
 
-  const activeCase = EXAM_CASES.find((c) => c.id === selectedCaseId) ?? EXAM_CASES[0];
+  const activeCase = ALL_EXAM_CASES.find((c) => c.id === selectedCaseId) ?? ALL_EXAM_CASES[0];
 
   return (
     <div className="space-y-6">
@@ -207,7 +207,7 @@ export function ExamStudioView({
                 id: 'fehler',
                 label: openMistakes.length > 0 ? `Fehlerwiederholung (${openMistakes.length})` : 'Fehlerwiederholung',
               },
-              { id: 'faelle', label: `Betriebsfälle (${EXAM_CASES.length})` },
+              { id: 'faelle', label: `Betriebsfälle (${ALL_EXAM_CASES.length})` },
               { id: 'ihk', label: 'IHK §§ 4–9' },
             ] as const
           ).map((t) => (
@@ -512,7 +512,7 @@ export function ExamStudioView({
       {tab === 'faelle' && (
         <div className="space-y-5">
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {EXAM_CASES.map((c) => {
+            {ALL_EXAM_CASES.map((c) => {
               const active = c.id === activeCase.id;
               return (
                 <motion.button

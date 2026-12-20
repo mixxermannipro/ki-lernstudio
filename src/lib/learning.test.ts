@@ -53,8 +53,8 @@ import {
   stepSpring1D,
 } from './navScrub';
 import { INITIAL_SCROLL_NAV_STATE, stepScrollNavVisibility } from './navScroll';
-import { ALL_EXAM_QUESTIONS, ALL_LESSONS, SEARCH_DOCUMENTS } from '../data/catalog';
-import { EXAM_CASES, PYTHON_EXERCISES } from '../data/referenceAndExam';
+import { ALL_EXAM_QUESTIONS, ALL_LESSONS, LAB_BY_ID, SEARCH_DOCUMENTS } from '../data/catalog';
+import { ALL_EXAM_CASES, ALL_FORMULAS, ALL_GLOSSARY, ALL_PYTHON_EXERCISES } from '../data/referenceAndExam';
 
 const approx = (actual: number | null | undefined, expected: number, eps = 1e-4) => {
   assert.equal(typeof actual, 'number', `Expected finite number, got ${String(actual)}`);
@@ -298,18 +298,21 @@ test('Exam engine: unanswered null stays offen (never graded right) & timer expi
 });
 
 test('Curriculum integrity: all exam cases & Python exercises are consistent and solvable', () => {
-  assert.equal(ALL_LESSONS.length, 25);
-  assert.equal(EXAM_CASES.length, 5);
+  assert.equal(ALL_LESSONS.length, 41);
+  assert.equal(ALL_EXAM_CASES.length, 13);
+  assert.equal(ALL_FORMULAS.length, 37);
+  assert.equal(ALL_GLOSSARY.length, 74);
+  assert.equal(ALL_PYTHON_EXERCISES.length, 14);
 
   const provenanceLessons = ALL_LESSONS.filter((l) => l.provenance);
   assert.ok(provenanceLessons.length >= 9, 'Expected verified provenance on newly added & upgraded lessons');
   for (const l of provenanceLessons) {
     assert.ok(l.provenance!.paths.length >= 1, `Missing file paths on ${l.id}`);
   }
-  const rerankerCase = EXAM_CASES.find((c) => c.id === 'rag-reranker-entscheidung-dqr6');
+  const rerankerCase = ALL_EXAM_CASES.find((c) => c.id === 'rag-reranker-entscheidung-dqr6');
   assert.ok(rerankerCase && rerankerCase.provenance && rerankerCase.provenance.paths.length >= 2);
 
-  for (const ex of PYTHON_EXERCISES) {
+  for (const ex of ALL_PYTHON_EXERCISES) {
     const starterRun = runPython(ex.starter);
     assert.equal(
       starterRun.error === null && outputMatches(starterRun.output, ex.expected),
@@ -328,6 +331,59 @@ test('Curriculum integrity: all exam cases & Python exercises are consistent and
   // Infinite loop safety
   const loopRun = runPython('while True:\n    pass', { maxSteps: 500 });
   assert.ok(loopRun.error && loopRun.error.kind === 'RuntimeError');
+});
+
+test('Course expansion: new lessons, cases, formulas and glossary are structurally valid', () => {
+  const expansionLessonIds = [
+    'statistik-grundlagen', 'csv-preprocessing', 'pruning-ensembles',
+    'backpropagation-optimierer', 'cnn-faltung-pooling', 'sdlc-iso25010',
+    'python-grundlagen-oop', 'regression-multilinear', 'reinforcement-grundlagen',
+    'vae-elbo', 'word2vec-skipgram', 'transformer-vertieft', 'llm-evaluation-m4',
+    'agenten-skills-mcp', 'pdf-pipeline', 'resnet-superposition',
+  ];
+  for (const id of expansionLessonIds) {
+    const lesson = ALL_LESSONS.find((l) => l.id === id);
+    assert.ok(lesson, `Missing expansion lesson ${id}`);
+    assert.ok(lesson!.provenance && lesson!.provenance.paths.length >= 1, `${id} needs provenance`);
+    assert.ok(lesson!.steps.length >= 3, `${id} needs at least 3 steps`);
+    assert.ok(lesson!.quiz.choices.length >= 2, `${id} quiz needs choices`);
+    assert.ok(
+      lesson!.quiz.correct >= 0 && lesson!.quiz.correct < lesson!.quiz.choices.length,
+      `${id} quiz correct index out of range`
+    );
+    for (const task of lesson!.practiceTasks ?? []) {
+      assert.ok(Number.isFinite(task.answer), `${id}/${task.id} answer must be finite`);
+      assert.ok(task.solutionSteps.length >= 1, `${id}/${task.id} needs solution steps`);
+    }
+    if (lesson!.pythonExerciseId) {
+      assert.ok(
+        ALL_PYTHON_EXERCISES.some((e) => e.id === lesson!.pythonExerciseId),
+        `${id} references unknown python exercise ${lesson!.pythonExerciseId}`
+      );
+    }
+    if (lesson!.labId) {
+      assert.ok(LAB_BY_ID.has(lesson!.labId), `${id} references unknown lab ${lesson!.labId}`);
+    }
+  }
+
+  const expansionCaseIds = [
+    'eisverkauf-regression-dqr5', 'statistik-boxplot-fall-dqr5', 'pruning-baum-fall-dqr5',
+    'cnn-faltung-fall-dqr5', 'vae-fall-dqr6', 'word2vec-fall-dqr6',
+    'llm-evaluation-fall-dqr6', 'agenten-pdf-fall-dqr6',
+  ];
+  for (const id of expansionCaseIds) {
+    const examCase = ALL_EXAM_CASES.find((c) => c.id === id);
+    assert.ok(examCase, `Missing expansion exam case ${id}`);
+    assert.ok(examCase!.tasks.length >= 3, `${id} needs at least 3 tasks`);
+    assert.ok(LAB_BY_ID.has(examCase!.labId), `${id} references unknown lab ${examCase!.labId}`);
+    for (const task of examCase!.tasks) {
+      assert.ok(Number.isFinite(task.answer), `${id} task answer must be finite`);
+    }
+  }
+
+  assert.equal(new Set(ALL_FORMULAS.map((f) => f.id)).size, ALL_FORMULAS.length, 'Duplicate formula ids');
+  assert.equal(new Set(ALL_GLOSSARY.map((g) => g.term)).size, ALL_GLOSSARY.length, 'Duplicate glossary terms');
+  assert.ok(SEARCH_DOCUMENTS.length >= ALL_LESSONS.length + ALL_EXAM_CASES.length + ALL_FORMULAS.length + ALL_GLOSSARY.length);
 });
 
 test('Liquid nav dock scrub physics: rubber-band resistance, variable-width interpolation & stretch bounds', () => {
