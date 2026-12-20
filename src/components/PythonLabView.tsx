@@ -4,6 +4,7 @@ import { CheckCircle2, HelpCircle, Play, RotateCcw } from 'lucide-react';
 import { PYTHON_EXAMPLES, ALL_PYTHON_EXERCISES } from '../data/referenceAndExam';
 import { LEVEL_LABELS, STAGE_SHORT } from '../data/catalog';
 import { outputMatches, runPython, type PythonRunResult } from '../lib/pythonSimulator';
+import { runPythonReal } from '../lib/pyodideRunner';
 
 interface PythonLabViewProps {
   initialExerciseId?: string | null;
@@ -32,6 +33,9 @@ export function PythonLabView({
   const [result, setResult] = useState<PythonRunResult | null>(null);
   const [checkStatus, setCheckStatus] = useState<'idle' | 'pass' | 'fail'>('idle');
   const [showHint, setShowHint] = useState(false);
+  const [engineUsed, setEngineUsed] = useState<'real' | 'simulator' | null>(null);
+  const [running, setRunning] = useState(false);
+  const [pyodideStatus, setPyodideStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
 
   useEffect(() => {
     if (initialExerciseId && ALL_PYTHON_EXERCISES.some((e) => e.id === initialExerciseId)) {
@@ -44,6 +48,7 @@ export function PythonLabView({
     setResult(null);
     setCheckStatus('idle');
     setShowHint(false);
+    setEngineUsed(null);
   }, [exercise.id, exercise.starter, savedCode]);
 
   const handleCodeChange = (next: string) => {
@@ -51,8 +56,27 @@ export function PythonLabView({
     onSaveCode(exercise.id, next);
   };
 
-  const handleRun = (check = false) => {
-    const res = runPython(code);
+  const handleRun = async (check = false) => {
+    if (running) return;
+    setRunning(true);
+    let res: PythonRunResult;
+    try {
+      if (pyodideStatus !== 'unavailable') {
+        setPyodideStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
+        res = await runPythonReal(code);
+        setEngineUsed('real');
+        setPyodideStatus('ready');
+      } else {
+        res = runPython(code);
+        setEngineUsed('simulator');
+      }
+    } catch {
+      // No internet / CDN unreachable: fall back to the offline Mini-Python simulator.
+      setPyodideStatus('unavailable');
+      res = runPython(code);
+      setEngineUsed('simulator');
+    }
+    setRunning(false);
     setResult(res);
     if (check) {
       if (!res.error && outputMatches(res.output, exercise.expected)) {
@@ -90,7 +114,13 @@ export function PythonLabView({
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-sky-700 dark:text-sky-400">
-            Lokaler Browser-Simulator · Ohne Server & ohne Anmeldung
+            {pyodideStatus === 'loading'
+              ? 'Echte Python wird geladen …'
+              : pyodideStatus === 'ready'
+                ? 'Echte Python (Pyodide) im Browser · ohne Server & ohne Anmeldung'
+                : pyodideStatus === 'unavailable'
+                  ? 'Offline-Modus: Mini-Python-Simulator (echte Python nicht erreichbar)'
+                  : 'Echte Python im Browser · Offline-Fallback: Simulator'}
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white mt-1 text-balance">
             Python für KI & ML ({doneIds.length}/{ALL_PYTHON_EXERCISES.length} gelöst)
@@ -216,17 +246,19 @@ export function PythonLabView({
               <button
                 type="button"
                 onClick={() => handleRun(false)}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold bg-slate-900/8 dark:bg-white/12 text-slate-900 dark:text-white hover:bg-slate-900/12"
+                disabled={running}
+                className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold bg-slate-900/8 dark:bg-white/12 text-slate-900 dark:text-white hover:bg-slate-900/12 disabled:opacity-50"
               >
                 <Play className="w-3.5 h-3.5" />
-                Ausführen
+                {running ? 'Läuft …' : 'Ausführen'}
               </button>
               <motion.button
                 type="button"
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.97 }}
                 onClick={() => handleRun(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-semibold bg-sky-500 text-white hover:bg-sky-600 shadow-sm"
+                disabled={running}
+                className="inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-semibold bg-sky-500 text-white hover:bg-sky-600 shadow-sm disabled:opacity-50"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 Prüfen
@@ -246,9 +278,16 @@ export function PythonLabView({
 
           {/* Output Console */}
           <div className="rounded-2xl bg-slate-900/95 text-slate-200 p-4 font-mono text-xs space-y-2 border border-slate-800">
-            <div className="text-xs font-medium text-slate-400">Ausgabe</div>
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-400">
+              <span>Ausgabe</span>
+              {engineUsed && (
+                <span className="rounded-full px-2 py-0.5 text-[11px] font-sans font-medium bg-white/10 text-slate-300">
+                  {engineUsed === 'real' ? 'Echte Python (Pyodide)' : 'Simulator (offline)'}
+                </span>
+              )}
+            </div>
             {result === null ? (
-              <div className="text-slate-500">Klicke auf „Ausführen“ oder „Prüfen“, um dein Skript lokal im Browser laufen zu lassen.</div>
+              <div className="text-slate-500">Klicke auf „Ausführen“ oder „Prüfen“, um dein Skript im Browser laufen zu lassen.</div>
             ) : (
               <>
                 {result.output && (
