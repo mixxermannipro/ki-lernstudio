@@ -22,14 +22,17 @@ import {
   IHK_PAGE_URL,
   IHK_PDF_URL,
 } from '../data/referenceAndExam';
+import { EXAM_FORMATS } from '../data/competenceMatrix';
 import {
   activeMistakes,
   ERROR_TYPE_META,
   evaluateNumericAnswer,
+  type CaseDraft,
   type NumericEvaluation,
 } from '../lib/adaptive';
 import {
-  buildExamQuestions,
+  buildExamSet,
+  resolveAttemptQuestions,
   createExamAttempt,
   EXAM_MINUTES,
   gradeExam,
@@ -53,6 +56,9 @@ interface ExamStudioViewProps {
   examAttempt: ExamAttempt | null;
   examFinishedAttempt: ExamAttempt | null;
   mistakes: MistakeRecord[];
+  caseDrafts?: Record<string, CaseDraft>;
+  onSaveCaseDraft?: (caseId: string, draft: CaseDraft) => void;
+  onClearCaseDraft?: (caseId: string) => void;
   onUpdateAttempt: (attempt: ExamAttempt | null) => void;
   onFinishAttempt: (finished: ExamAttempt, wrongQuestionIds: string[]) => void;
   onResetFinished: () => void;
@@ -82,6 +88,9 @@ export function ExamStudioView({
   examAttempt,
   examFinishedAttempt,
   mistakes,
+  caseDrafts = {},
+  onSaveCaseDraft,
+  onClearCaseDraft,
   onUpdateAttempt,
   onFinishAttempt,
   onResetFinished,
@@ -115,9 +124,7 @@ export function ExamStudioView({
       const t = Date.now();
       setNow(t);
       if (isAttemptExpired(examAttempt, t)) {
-        const qs = examAttempt.questionIds
-          .map((qid) => QUESTION_BY_ID.get(qid))
-          .filter(Boolean) as ExamQuestion[];
+        const qs = resolveAttemptQuestions(examAttempt, QUESTION_BY_ID);
         const graded = gradeExam(qs, examAttempt.answers);
         onFinishAttempt(
           examAttempt,
@@ -132,13 +139,14 @@ export function ExamStudioView({
     const pool = ALL_EXAM_QUESTIONS.filter(
       (q) => stageChoice === 'alle' || q.stage === stageChoice
     );
-    const chosen = buildExamQuestions(pool, Math.min(10, pool.length));
+    const set = buildExamSet(pool, Math.min(10, pool.length));
     const attempt = createExamAttempt(
-      chosen.map((q) => q.id),
+      set.questions.map((q) => q.id),
       mode,
       stageChoice,
       Date.now(),
-      EXAM_MINUTES
+      EXAM_MINUTES,
+      { choiceOrders: set.choiceOrders, seed: set.seed }
     );
     setNow(Date.now());
     onResetFinished();
@@ -154,10 +162,7 @@ export function ExamStudioView({
 
   const handleSubmitExam = () => {
     if (!examAttempt) return;
-    const qs = examAttempt.questionIds
-      .map((qid) => QUESTION_BY_ID.get(qid))
-      .filter(Boolean) as ExamQuestion[];
-    const graded = gradeExam(qs, examAttempt.answers);
+    const graded = gradeExam(resolveAttemptQuestions(examAttempt, QUESTION_BY_ID), examAttempt.answers);
     // Record failed questions for adaptive retry
     for (const detail of graded.details) {
       if (detail.status === 'falsch') {
@@ -172,17 +177,12 @@ export function ExamStudioView({
 
   const activeQuestions = useMemo(() => {
     if (!examAttempt) return [];
-    return examAttempt.questionIds
-      .map((qid) => QUESTION_BY_ID.get(qid))
-      .filter(Boolean) as ExamQuestion[];
+    return resolveAttemptQuestions(examAttempt, QUESTION_BY_ID);
   }, [examAttempt]);
 
   const finishedGrade = useMemo(() => {
     if (!examFinishedAttempt) return null;
-    const qs = examFinishedAttempt.questionIds
-      .map((qid) => QUESTION_BY_ID.get(qid))
-      .filter(Boolean) as ExamQuestion[];
-    return gradeExam(qs, examFinishedAttempt.answers);
+    return gradeExam(resolveAttemptQuestions(examFinishedAttempt, QUESTION_BY_ID), examFinishedAttempt.answers);
   }, [examFinishedAttempt]);
 
   const activeCase = ALL_EXAM_CASES.find((c) => c.id === selectedCaseId) ?? ALL_EXAM_CASES[0];
@@ -246,7 +246,7 @@ export function ExamStudioView({
                   Prüfungsmodus getrennt vom Übungsmodus
                 </h2>
                 <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Im <strong>Kurztest ({EXAM_MINUTES} Minuten)</strong> siehst du während des
+                  Im selbst erstellten <strong>Kurztest ({EXAM_MINUTES} Minuten)</strong> — eine Schnellprobe, keine amtliche Formatnachbildung — siehst du während des
                   Durchlaufs keine Lösungen oder Hinweise. Leere Antworten bleiben ehrlich als{' '}
                   <strong>offen</strong> stehen und werden nie als richtig gezählt. Der Fortschritt
                   bleibt auch beim Neuladen erhalten.
@@ -348,6 +348,16 @@ export function ExamStudioView({
                     <h3 className="text-base font-semibold text-slate-900 dark:text-white">
                       {q.prompt}
                     </h3>
+                    {examAttempt.mode === 'ueben' && examAttempt.answers[qIdx] !== null && (
+                      <p role="status" className="text-sm">
+                        {examAttempt.answers[qIdx] === q.correct ? (
+                          <strong>Richtig!</strong>
+                        ) : (
+                          <strong>Leider falsch.</strong>
+                        )}{' '}
+                        {q.feedback}
+                      </p>
+                    )}
                     <div className="space-y-2">
                       {q.choices.map((choice, cIdx) => {
                         const checked = examAttempt.answers[qIdx] === cIdx;
@@ -541,6 +551,9 @@ export function ExamStudioView({
           <CaseWorkbench
             key={activeCase.id}
             examCase={activeCase}
+            initialDraft={caseDrafts[activeCase.id] ?? null}
+            onSaveDraft={onSaveCaseDraft}
+            onClearDraft={onClearCaseDraft}
             onRecordMistake={onRecordMistake}
             onNavigate={onNavigate}
           />
@@ -590,6 +603,18 @@ export function ExamStudioView({
             </div>
           </section>
 
+          <section aria-label="Drei Lernpfade" className="grid gap-3 sm:grid-cols-3">
+            {EXAM_FORMATS.map((f) => (
+              <article key={f.profile} className="glass-panel rounded-2xl p-5 space-y-2">
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">{f.label}</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300"><strong>Dauer:</strong> {f.duration}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300"><strong>Quelle:</strong> {f.source}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">{f.note}</p>
+                <a href={f.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline">Primärquelle öffnen <ExternalLink className="w-3.5 h-3.5" /></a>
+              </article>
+            ))}
+          </section>
+
           <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {IHK_AREAS.map((area) => (
               <div key={area.paragraph} className="glass-panel rounded-2xl p-5 space-y-2">
@@ -630,10 +655,16 @@ export function ExamStudioView({
 // --- Subcomponent: Interactive Exam Case Workbench (Calculations + Self-Check Reasoning) ---
 function CaseWorkbench({
   examCase,
+  initialDraft,
+  onSaveDraft,
+  onClearDraft,
   onRecordMistake,
   onNavigate,
 }: {
   examCase: ExamCase;
+  initialDraft: CaseDraft | null;
+  onSaveDraft?: (caseId: string, draft: CaseDraft) => void;
+  onClearDraft?: (caseId: string) => void;
   onRecordMistake: (
     errorType: ErrorTypeId,
     lessonId: string,
@@ -642,13 +673,25 @@ function CaseWorkbench({
   ) => void;
   onNavigate: (route: string) => void;
 }) {
-  const [inputs, setInputs] = useState<string[]>(() => examCase.tasks.map(() => ''));
+  const [inputs, setInputs] = useState<string[]>(() =>
+    initialDraft ? initialDraft.inputs.slice(0, examCase.tasks.length).concat(Array(Math.max(0, examCase.tasks.length - initialDraft.inputs.length)).fill('')) : examCase.tasks.map(() => '')
+  );
   const [evals, setEvals] = useState<Array<NumericEvaluation | null>>(() =>
     examCase.tasks.map(() => null)
   );
-  const [notes, setNotes] = useState<Record<number, string>>({});
-  const [checkedRubric, setCheckedRubric] = useState<Record<string, boolean>>({});
-  const [showSolutionIdx, setShowSolutionIdx] = useState<Record<number, boolean>>({});
+  const [notes, setNotes] = useState<Record<number, string>>(initialDraft ? { ...initialDraft.notes } : {});
+  const [checkedRubric, setCheckedRubric] = useState<Record<string, boolean>>(initialDraft ? { ...initialDraft.checkedRubric } : {});
+  const [showSolutionIdx, setShowSolutionIdx] = useState<Record<number, boolean>>(initialDraft ? { ...initialDraft.showSolutionIdx } : {});
+  const [draftSavedAt, setDraftSavedAt] = useState<number | null>(initialDraft?.updatedAt ?? null);
+
+  useEffect(() => {
+    if (!onSaveDraft) return;
+    const t = window.setTimeout(() => {
+      onSaveDraft(examCase.id, { inputs, notes, checkedRubric, showSolutionIdx, updatedAt: Date.now() });
+      setDraftSavedAt(Date.now());
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [inputs, notes, checkedRubric, showSolutionIdx, examCase.id, onSaveDraft]);
 
   const resolveLessonForError = (errorType: ErrorTypeId): string => {
     switch (errorType) {
@@ -801,6 +844,14 @@ function CaseWorkbench({
 
         <div className="rounded-2xl p-4 bg-sky-500/10 border border-sky-500/25 text-sm text-slate-800 dark:text-slate-200 leading-relaxed">
           <strong>Transferfrage:</strong> {examCase.transfer}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <span role="status">{draftSavedAt ? 'Entwurf lokal gespeichert – überlebt Neuladen und Fallwechsel.' : 'Entwurf wird lokal gespeichert.'}</span>
+          <button type="button" onClick={() => {
+            if (!window.confirm('Entwurf für diesen Fall löschen? Rechenwerte, Begründungen und Abhaken gehen verloren.')) return;
+            onClearDraft?.(examCase.id);
+            setInputs(examCase.tasks.map(() => '')); setNotes({}); setCheckedRubric({}); setShowSolutionIdx({}); setDraftSavedAt(null);
+          }} className="min-h-[36px] rounded-xl px-3 py-1.5 font-medium bg-slate-900/5 dark:bg-white/10 text-slate-700 dark:text-slate-200">Entwurf löschen</button>
         </div>
       </section>
 

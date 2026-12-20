@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { CheckCircle2, HelpCircle, Play, RotateCcw } from 'lucide-react';
 import { PYTHON_EXAMPLES, ALL_PYTHON_EXERCISES } from '../data/referenceAndExam';
 import { LEVEL_LABELS, STAGE_SHORT } from '../data/catalog';
-import { outputMatches, runPython, type PythonRunResult } from '../lib/pythonSimulator';
+import { gradePythonOutput, runPython, type PythonRunResult } from '../lib/pythonSimulator';
 import { runPythonReal } from '../lib/pyodideRunner';
 
 interface PythonLabViewProps {
@@ -36,6 +36,8 @@ export function PythonLabView({
   const [engineUsed, setEngineUsed] = useState<'real' | 'simulator' | null>(null);
   const [running, setRunning] = useState(false);
   const [pyodideStatus, setPyodideStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
+  const [showExerciseList, setShowExerciseList] = useState(true);
+  const runIdRef = useRef(0);
 
   useEffect(() => {
     if (initialExerciseId && ALL_PYTHON_EXERCISES.some((e) => e.id === initialExerciseId)) {
@@ -58,6 +60,7 @@ export function PythonLabView({
 
   const handleRun = async (check = false) => {
     if (running) return;
+    const runId = ++runIdRef.current;
     setRunning(true);
     let res: PythonRunResult;
     try {
@@ -77,9 +80,10 @@ export function PythonLabView({
       setEngineUsed('simulator');
     }
     setRunning(false);
+    if (runId !== runIdRef.current) return; // Abgebrochen: Ergebnis verwerfen
     setResult(res);
     if (check) {
-      if (!res.error && outputMatches(res.output, exercise.expected)) {
+      if (!res.error && gradePythonOutput(res.output, exercise.expected).pass) {
         setCheckStatus('pass');
         onMarkDone(exercise.id);
       } else {
@@ -91,11 +95,27 @@ export function PythonLabView({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Escape') {
+      // Fokus verlassen: danach führt Tab wieder zur nächsten Bedienelement.
+      e.currentTarget.blur();
+      return;
+    }
     if (e.key === 'Tab') {
       e.preventDefault();
       const target = e.currentTarget;
       const start = target.selectionStart;
       const end = target.selectionEnd;
+      if (e.shiftKey) {
+        const before = code.slice(0, start);
+        const lineStart = before.lastIndexOf('\n') + 1;
+        const indent = /^ {1,4}/.test(code.slice(lineStart));
+        if (indent) {
+          const remove = Math.min(4, /^ */.exec(code.slice(lineStart))?.[0].length ?? 0);
+          handleCodeChange(code.slice(0, lineStart) + code.slice(lineStart + remove));
+          window.setTimeout(() => { target.selectionStart = target.selectionEnd = Math.max(lineStart, start - remove); }, 0);
+        }
+        return;
+      }
       const next = code.slice(0, start) + '    ' + code.slice(end);
       handleCodeChange(next);
       window.setTimeout(() => {
@@ -145,7 +165,11 @@ export function PythonLabView({
         </div>
       </header>
 
-      {/* Exercise Picker */}
+      <button type="button" onClick={() => setShowExerciseList((v) => !v)} aria-expanded={showExerciseList}
+        className="inline-flex w-fit min-h-[44px] items-center rounded-xl px-3 py-2 text-xs font-medium glass-subtle text-slate-700 dark:text-slate-200">
+        {showExerciseList ? 'Aufgabenliste ausblenden' : `Aufgabenliste anzeigen (${ALL_PYTHON_EXERCISES.length})`}
+      </button>
+      {showExerciseList && (
       <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {ALL_PYTHON_EXERCISES.map((ex) => {
           const active = ex.id === exercise.id;
@@ -179,6 +203,7 @@ export function PythonLabView({
           );
         })}
       </div>
+      )}
 
       {/* Main Editor & Instructions */}
       <div className="grid gap-5 lg:grid-cols-12">
@@ -243,6 +268,12 @@ export function PythonLabView({
               Code-Editor (Tab = 4 Leerzeichen · ⌘/Ctrl + Enter = Prüfen)
             </label>
             <div className="flex items-center gap-2">
+              {running && (
+                <button type="button" onClick={() => { runIdRef.current++; setRunning(false); }}
+                  className="inline-flex items-center rounded-xl px-3.5 py-1.5 text-xs font-semibold bg-rose-500/15 text-rose-700 dark:text-rose-300">
+                  Abbrechen
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handleRun(false)}
@@ -296,6 +327,9 @@ export function PythonLabView({
                 {result.error && (
                   <pre className="whitespace-pre-wrap text-rose-400">{result.error.message}</pre>
                 )}
+                {engineUsed === 'simulator' && (
+                  <p className="text-slate-400 text-[11px]">Simulator: deckt nur einen Teil von Python ab. Bei „Prüfen“ zählt nur, was dieser Simulator wirklich ausführt.</p>
+                )}
                 {!result.output && !result.error && (
                   <div className="text-slate-400">(Keine Ausgabe erzeugt – fehlt ein print()?)</div>
                 )}
@@ -315,7 +349,7 @@ export function PythonLabView({
               }`}
             >
               {checkStatus === 'pass'
-                ? 'Stark! Die Ausgabe stimmt exakt mit der Aufgabe überein und ist als gelöst gespeichert.'
+                ? 'Stark! Die Ausgabe enthält die geforderten Werte (numerisch geprüft) und ist als gelöst gespeichert.'
                 : `Noch nicht ganz: Erwartet wurde u. a. „${exercise.expected.join(' / ')}“ in der Ausgabe.`}
             </motion.div>
           )}

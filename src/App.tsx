@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   BookOpen,
@@ -22,6 +22,7 @@ import {
   resolveMistake,
   savePersistedState,
   type AppPersistedState,
+  type CaseDraft,
 } from './lib/adaptive';
 import { sanitizeExamAttempt } from './lib/examEngine';
 import {
@@ -38,10 +39,11 @@ import type {
 } from './types/learning';
 import { HomeView } from './components/HomeView';
 import { LessonView } from './components/LessonView';
-import { LabsView } from './components/labs/LabsView';
-import { ExamStudioView, type ExamStudioTab } from './components/ExamStudioView';
-import { PythonLabView } from './components/PythonLabView';
-import { KnowledgeView } from './components/KnowledgeView';
+import type { ExamStudioTab } from './components/ExamStudioView';
+const LabsView = lazy(() => import('./components/labs/LabsView').then((m) => ({ default: m.LabsView })));
+const ExamStudioView = lazy(() => import('./components/ExamStudioView').then((m) => ({ default: m.ExamStudioView })));
+const PythonLabView = lazy(() => import('./components/PythonLabView').then((m) => ({ default: m.PythonLabView })));
+const KnowledgeView = lazy(() => import('./components/KnowledgeView').then((m) => ({ default: m.KnowledgeView })));
 import { SmartSearchModal } from './components/SmartSearchModal';
 import { LiquidNavDock } from './components/LiquidNavDock';
 
@@ -51,7 +53,8 @@ type RouteView =
   | { view: 'lab'; id: string }
   | { view: 'exam'; tab: ExamStudioTab; caseId: string | null }
   | { view: 'python'; id: string | null }
-  | { view: 'wissen'; tab: 'formeln' | 'glossar'; query: string };
+  | { view: 'wissen'; tab: 'formeln' | 'glossar'; query: string }
+  | { view: 'not-found'; path: string };
 
 function parseHash(rawHash: string): RouteView {
   const clean = (rawHash || '#/').replace(/^#/, '');
@@ -59,6 +62,7 @@ function parseHash(rawHash: string): RouteView {
   const params = new URLSearchParams(queryPart);
   const segs = pathPart.split('/').filter(Boolean);
 
+  if (segs.length === 0) return { view: 'home' };
   if (segs[0] === 'lektion' && segs[1]) {
     const variant = Number(params.get('v') ?? '0');
     return {
@@ -86,7 +90,8 @@ function parseHash(rawHash: string): RouteView {
     const tab = segs[0] === 'glossar' || params.get('tab') === 'glossar' ? 'glossar' : 'formeln';
     return { view: 'wissen', tab, query: params.get('q') ?? '' };
   }
-  return { view: 'home' };
+  if (segs[0] === 'lektion' && !segs[1]) return { view: 'not-found', path: clean };
+  return { view: 'not-found', path: clean };
 }
 
 const NAV_ITEMS = [
@@ -273,6 +278,23 @@ export default function App() {
     }));
   }, []);
 
+  const handleSaveCaseDraft = useCallback((caseId: string, draft: CaseDraft) => {
+    setState((prev) =>
+      prev.caseDrafts[caseId]?.updatedAt === draft.updatedAt && JSON.stringify(prev.caseDrafts[caseId]) === JSON.stringify(draft)
+        ? prev
+        : { ...prev, caseDrafts: { ...prev.caseDrafts, [caseId]: draft } }
+    );
+  }, []);
+
+  const handleClearCaseDraft = useCallback((caseId: string) => {
+    setState((prev) => {
+      if (!prev.caseDrafts[caseId]) return prev;
+      const next = { ...prev.caseDrafts };
+      delete next[caseId];
+      return { ...prev, caseDrafts: next };
+    });
+  }, []);
+
   const handleMarkPythonDone = useCallback((exerciseId: string) => {
     setState((prev) => ({
       ...prev,
@@ -293,12 +315,16 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen flex flex-col">
-        <a
-          href="#main-content"
+        <button
+          type="button"
+          onClick={() => {
+            const main = document.getElementById('main-content');
+            if (main) { main.focus(); main.scrollIntoView(); }
+          }}
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-sky-600 focus:px-4 focus:py-2 focus:text-white focus:text-sm"
         >
           Zum Inhalt springen
-        </a>
+        </button>
 
         {/* Strictly 3-Zone Apple Liquid Glass Top Bar (hides on downward scroll, springs back on upward scroll) */}
         <motion.header
@@ -375,7 +401,8 @@ export default function App() {
         {/* Main Content Canvas */}
         <main
           id="main-content"
-          className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-24 md:pb-14"
+          tabIndex={-1}
+          className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-24 md:pb-14 focus:outline-none"
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
@@ -416,6 +443,7 @@ export default function App() {
                 />
               )}
 
+              <Suspense fallback={<p className="text-sm text-slate-500" role="status">Wird geladen …</p>}>
               {route.view === 'lab' && (
                 <LabsView
                   activeLabId={route.id}
@@ -430,6 +458,9 @@ export default function App() {
                   examAttempt={state.examAttempt}
                   examFinishedAttempt={state.examFinishedAttempt}
                   mistakes={state.mistakes}
+                  caseDrafts={state.caseDrafts}
+                  onSaveCaseDraft={handleSaveCaseDraft}
+                  onClearCaseDraft={handleClearCaseDraft}
                   onUpdateAttempt={handleUpdateAttempt}
                   onFinishAttempt={handleFinishAttempt}
                   onResetFinished={handleResetFinished}
@@ -448,6 +479,20 @@ export default function App() {
                 />
               )}
 
+              {route.view === 'not-found' && (
+                <section className="glass-panel rounded-3xl p-8 space-y-4 max-w-2xl mx-auto" role="status">
+                  <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Diese Seite gibt es nicht</h1>
+                  <p className="text-sm text-slate-600 dark:text-slate-300">
+                    Die Adresse „{route.path}“ ist unbekannt oder die ID existiert nicht. Deine bisherigen Fortschritte sind unberührt.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => navigate('#/')} className="rounded-xl px-4 py-2 text-sm font-semibold bg-sky-500 text-white">Zur Startseite</button>
+                    <button type="button" onClick={() => setSearchOpen(true)} className="rounded-xl px-4 py-2 text-sm font-medium glass-subtle">Suchen</button>
+                    <button type="button" onClick={() => navigate('#/pruefung')} className="rounded-xl px-4 py-2 text-sm font-medium glass-subtle">Prüfungsstudio</button>
+                  </div>
+                </section>
+              )}
+
               {route.view === 'wissen' && (
                 <KnowledgeView
                   initialTab={route.tab}
@@ -455,6 +500,7 @@ export default function App() {
                   onNavigate={navigate}
                 />
               )}
+              </Suspense>
             </motion.div>
           </AnimatePresence>
         </main>

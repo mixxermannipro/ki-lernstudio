@@ -1278,3 +1278,35 @@ export function outputMatches(output: string, expected: string[]): boolean {
   const clean = output.trim();
   return expected.every((needle) => clean.includes(needle));
 }
+
+/**
+ * Strict grading: a numeric expectation only counts when an actual numeric
+ * token in the output equals it within tolerance (relative 0.1%, at least
+ * 0.0005 absolute). Substring hits do not count: output "12" does not
+ * satisfy expected "2", and "0.70710678" satisfies "0.7071". Each expected
+ * value consumes one distinct token. Non-numeric expectations must appear
+ * as a whole output line.
+ */
+export function gradePythonOutput(
+  output: string,
+  expected: string[]
+): { pass: boolean; missing: string[] } {
+  const tokens = [...output.matchAll(/-?\d+(?:[.,]\d+)?/g)].map((m) => parseFloat(m[0].replace(',', '.')));
+  const used = new Set<number>();
+  const lines = output.split('\n').map((l) => l.trim());
+  const missing: string[] = [];
+  for (const exp of expected) {
+    const num = Number(exp);
+    if (Number.isFinite(num) && /^-?\d+(?:[.,]\d+)?$/.test(exp.trim())) {
+      const tol = Math.max(0.0005, 0.001 * Math.abs(num));
+      let found = -1;
+      for (let i = 0; i < tokens.length; i++) {
+        if (!used.has(i) && Math.abs(tokens[i] - num) <= tol) { found = i; break; }
+      }
+      if (found >= 0) used.add(found); else missing.push(exp);
+    } else if (!lines.includes(exp.trim())) {
+      missing.push(exp);
+    }
+  }
+  return { pass: missing.length === 0, missing };
+}

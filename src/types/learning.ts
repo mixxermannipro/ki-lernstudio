@@ -120,6 +120,10 @@ export interface ExamAttempt {
   stageFilter: 'alle' | DqrStage;
   startedAt: number;
   endsAt: number | null;
+  /** Display order per question id: display position -> original choice index. */
+  choiceOrders?: Record<string, number[]>;
+  /** Seed used to build this attempt (for reproducibility in tests). */
+  seed?: number;
 }
 
 export interface ExamReasoningSection {
