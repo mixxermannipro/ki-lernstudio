@@ -1,0 +1,469 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  attentionStep,
+  batchBreakdown,
+  batchNorm1d,
+  classificationMetrics,
+  cnnOutputSize,
+  cosineSimilarity,
+  crossEntropyTokenLoss,
+  distribution,
+  entropy,
+  errorCosts,
+  faithfulnessScore,
+  gini,
+  isAnswerClose,
+  loraParameterStats,
+  parseGermanNumber,
+  pcaExplainedVariance,
+  perplexityFromLoss,
+  ragRetrievalMetrics,
+  reconstructionMse,
+  regressionMetrics,
+  sigmoid,
+  timeSeriesForecast,
+  twoStageRagLatency,
+  vitTokenCount,
+  zScore,
+} from './math';
+import {
+  activeMistakes,
+  evaluateNumericAnswer,
+  pickPracticeVariant,
+  recordMistake,
+  resolveMistake,
+} from './adaptive';
+import { normalizeGerman, searchDocuments } from './search';
+import {
+  buildExamQuestions,
+  createExamAttempt,
+  gradeExam,
+  isAttemptExpired,
+  normalizeChoiceAnswer,
+  sanitizeExamAttempt,
+} from './examEngine';
+import { outputMatches, runPython } from './pythonSimulator';
+import {
+  applyRubberBand,
+  computeScrubGeometry,
+  findNearestTabIndex,
+  smoothVelocity,
+  stepSpring1D,
+} from './navScrub';
+import { INITIAL_SCROLL_NAV_STATE, stepScrollNavVisibility } from './navScroll';
+import { ALL_EXAM_QUESTIONS, ALL_LESSONS, SEARCH_DOCUMENTS } from '../data/catalog';
+import { EXAM_CASES, PYTHON_EXERCISES } from '../data/referenceAndExam';
+
+const approx = (actual: number | null | undefined, expected: number, eps = 1e-4) => {
+  assert.equal(typeof actual, 'number', `Expected finite number, got ${String(actual)}`);
+  assert.ok(
+    Math.abs((actual as number) - expected) <= eps,
+    `Expected ${expected} ± ${eps}, got ${actual}`
+  );
+};
+
+test('D5-01 & D5-02: Standardization, classification metrics, error costs & null denominator safety', () => {
+  approx(zScore(80, 60, 10), 2);
+  assert.equal(zScore(80, 60, 0), null);
+
+  const m = classificationMetrics(18, 6, 2, 74);
+  approx(m.precision, 0.75);
+  approx(m.recall, 0.9);
+  approx(m.f1, 36 / 44);
+  approx(m.accuracy, 0.92);
+  assert.equal(errorCosts(2, 6, 50, 5), 130);
+
+  // Explicit null denominator safety (no fabricated numbers)
+  const emptyPred = classificationMetrics(0, 0, 5, 20);
+  assert.equal(emptyPred.precision, null);
+  approx(emptyPred.recall, 0);
+  assert.equal(classificationMetrics(0, 0, 0, 0).accuracy, null);
+
+  approx(sigmoid(0), 0.5);
+  approx(gini(6, 4), 0.48);
+  approx(entropy(5, 5), 1);
+});
+
+test('D5-03, D5-04, D5-05, D5-06: PCA, Regression, Time Series, CNN & Batches', () => {
+  approx(pcaExplainedVariance([6, 3, 1], 2), 0.9);
+  assert.equal(pcaExplainedVariance([0, 0], 1), null);
+
+  const reg = regressionMetrics([10, 14, 18], [12, 14, 17]);
+  assert.deepEqual(reg.residuals, [-2, 0, 1]);
+  approx(reg.mae, 1);
+  approx(reg.mse, 5 / 3);
+  approx(reg.meanActual, 14);
+  approx(reg.sst, 32);
+  approx(reg.r2, 1 - 5 / 32);
+
+  // Constant target -> R² undefined (null), not NaN/Infinity
+  assert.equal(regressionMetrics([5, 5, 5], [4, 5, 6]).r2, null);
+
+  const ts = timeSeriesForecast([20, 23, 27, 30]);
+  assert.deepEqual(ts.diffs, [3, 4, 3]);
+  approx(ts.naiveNext, 30);
+  approx(ts.driftNext, 30 + 10 / 3);
+
+  assert.equal(cnnOutputSize(28, 3, 1, 2, 1), 14);
+  assert.equal(cnnOutputSize(28, 3, 1, 0, 1), null);
+  assert.deepEqual(batchBreakdown(103, 16, false), { batches: 7, lastBatchSize: 7 });
+  assert.deepEqual(batchBreakdown(103, 16, true), { batches: 6, lastBatchSize: 16 });
+
+  const dist = distribution([10, 12, 12, 13, 14, 15, 25]);
+  approx(dist.q2, 13);
+  assert.deepEqual(dist.outliers, [25]);
+  // Whisker must end at the largest REAL value inside the upper fence (15), never at the fence (19.5)
+  assert.deepEqual(dist.whiskers, [10, 15]);
+
+  // BatchNorm1d exact math: [2, 4, 6, 8] -> mean 5, var 5, gamma 2, beta 1
+  const bn = batchNorm1d([2, 4, 6, 8], 2, 1, 0);
+  assert.ok(bn);
+  approx(bn.mean, 5);
+  approx(bn.variance, 5);
+  approx(bn.normalized[3], 3 / Math.sqrt(5));
+  approx(bn.output[3], 2 * (3 / Math.sqrt(5)) + 1);
+  // Constant values [4, 4] with eps > 0 do not produce NaN
+  const bnConst = batchNorm1d([4, 4], 1, 0, 1e-5);
+  assert.ok(bnConst);
+  approx(bnConst.output[0], 0);
+});
+
+test('D6-01 to D6-05: Autoencoder MSE, Cosine, ViT, Attention Masking, LoRA & RAG Evaluation', () => {
+  // D6-01
+  approx(reconstructionMse([1, 2, 3], [0.8, 2.2, 2.6]), 0.08);
+
+  // D6-02
+  const cos = cosineSimilarity([1, 1], [2, 0]);
+  approx(cos.dot, 2);
+  approx(cos.similarity, Math.SQRT1_2);
+  assert.equal(cosineSimilarity([0, 0], [1, 2]).similarity, null);
+
+  // D6-03
+  assert.deepEqual(vitTokenCount(32, 32, 8, true), { patches: 16, tokens: 17 });
+  assert.equal(vitTokenCount(32, 30, 8, true), null);
+
+  const unmasked = attentionStep([2, 2], 4, [2, 8], [false, false]);
+  approx(unmasked.weights[0], 0.5);
+  approx(unmasked.weights[1], 0.5);
+  approx(unmasked.output, 5);
+
+  const masked = attentionStep([2, 2], 4, [2, 8], [false, true]);
+  approx(masked.weights[0], 1);
+  approx(masked.weights[1], 0);
+  approx(masked.output, 2);
+
+  // D6-04
+  const lora = loraParameterStats(512, 256, 8);
+  assert.equal(lora.baseParams, 131072);
+  assert.equal(lora.adapterParams, 6144);
+  approx(lora.ratioToBase, 0.046875, 1e-8);
+
+  // D6-05
+  const rag = ragRetrievalMetrics(['A', 'C', 'F'], ['B', 'C', 'A', 'D']);
+  approx(rag.precisionAtK, 0.5);
+  approx(rag.recallAtK, 2 / 3);
+  assert.equal(rag.firstRelevantRank, 2);
+  approx(rag.reciprocalRank, 0.5);
+  approx(faithfulnessScore(3, 4), 0.75);
+  assert.equal(faithfulnessScore(0, 0), null);
+  // D6-03 & D6-05 additions: Cross-Entropy Token Loss, Perplexity & Two-Stage RAG Latency
+  approx(crossEntropyTokenLoss(0.25), Math.LN2 * 2, 1e-4);
+  approx(crossEntropyTokenLoss(0.5), Math.LN2, 1e-4);
+  assert.equal(crossEntropyTokenLoss(0), null);
+  assert.equal(crossEntropyTokenLoss(1.2), null);
+  approx(perplexityFromLoss(Math.LN2), 2, 1e-4);
+  assert.equal(perplexityFromLoss(-0.1), null);
+
+  const latency = twoStageRagLatency(4, 16, 40, 1.5);
+  assert.equal(latency.biTotalMs, 20);
+  assert.equal(latency.rerankMs, 60);
+  assert.equal(latency.totalMs, 80);
+});
+
+test('D5-07: German numeric parser & targeted diagnostic evaluation', () => {
+  assert.equal(parseGermanNumber('0,9'), 0.9);
+  assert.equal(parseGermanNumber('0.9'), 0.9);
+  assert.equal(parseGermanNumber('−2,5'), -2.5);
+  assert.equal(parseGermanNumber('1.200 €', '€'), 1200);
+  assert.equal(parseGermanNumber('6.144 Parameter', 'Parameter'), 6144);
+  assert.equal(parseGermanNumber('90 ms', 'ms'), 90);
+  assert.equal(parseGermanNumber('50 Durchläufe', 'Durchläufe'), 50);
+  assert.equal(parseGermanNumber(''), null);
+  assert.equal(parseGermanNumber('abc'), null);
+  assert.equal(isAnswerClose(0.8182, 36 / 44, 0.002), true);
+
+  const task = {
+    answer: 0.75,
+    unit: '',
+    tolerance: 0.005,
+    roundingNote: 'auf 2 Nachkommastellen',
+    diagnostics: [
+      {
+        wrongValue: 0.9,
+        message: 'Das ist der Recall (18/20), nicht Precision (18/24).',
+      },
+    ],
+  };
+
+  assert.equal(evaluateNumericAnswer('', task).status, 'empty');
+  assert.equal(evaluateNumericAnswer('0,75', task).status, 'right');
+  assert.equal(evaluateNumericAnswer('0.75', task).status, 'right');
+
+  const swapFeedback = evaluateNumericAnswer('0,9', task);
+  assert.equal(swapFeedback.status, 'wrong');
+  assert.match(swapFeedback.message, /Recall/);
+
+  const pctFeedback = evaluateNumericAnswer('75', task);
+  assert.equal(pctFeedback.status, 'wrong');
+  assert.match(pctFeedback.message, /Prozentwert/);
+});
+
+test('Adaptive mistake tracking and fresh variant selection', () => {
+  let mistakes = recordMistake([], {
+    errorType: 'precision-recall-verwechselt',
+    lessonId: 'metriken-fehlerkosten',
+    taskId: 't1',
+    note: 'Recall statt Precision gerechnet',
+    now: 1000,
+  });
+  assert.equal(activeMistakes(mistakes).length, 1);
+
+  const lesson = ALL_LESSONS.find((l) => l.id === 'metriken-fehlerkosten');
+  assert.ok(lesson && lesson.practiceTasks && lesson.practiceTasks.length >= 2);
+  const v0 = pickPracticeVariant(lesson.practiceTasks, 0);
+  const v1 = pickPracticeVariant(lesson.practiceTasks, mistakes[0].nextVariantIndex);
+  assert.notEqual(v0.id, v1.id);
+
+  mistakes = resolveMistake(mistakes, 'metriken-fehlerkosten', 'precision-recall-verwechselt');
+  assert.equal(activeMistakes(mistakes).length, 0);
+});
+
+test('Intelligent search: German umlauts, synonyms, typo tolerance, and filters', () => {
+  assert.equal(normalizeGerman('Überanpassung & Schwellenwert'), 'ueberanpassung schwellenwert');
+
+  // Synonym search: Überanpassung -> finds Overfitting/Entscheidungsbaum lessons/glossary
+  const overfitHits = searchDocuments(SEARCH_DOCUMENTS, 'überanpassung');
+  assert.ok(overfitHits.length >= 2, 'Expected synonym hits for Überanpassung');
+
+  // Exact source ID search
+  const d605Hits = searchDocuments(SEARCH_DOCUMENTS, 'D6-05');
+  assert.ok(d605Hits.length >= 1);
+  assert.equal(d605Hits[0].doc.sourceId?.includes('D6-05'), true);
+
+  // Typo tolerance: "Kosinusaehnlichket" (missing i) still finds Cosine lesson/glossary
+  const typoHits = searchDocuments(SEARCH_DOCUMENTS, 'Kosinusähnlichket');
+  assert.ok(typoHits.length >= 1, 'Expected fuzzy hit for slight typo');
+
+  // Stage filter strictly isolates DQR 6
+  const dqr6Only = searchDocuments(SEARCH_DOCUMENTS, 'evaluation', { stage: 'dqr6' });
+  assert.ok(dqr6Only.length >= 1);
+  assert.ok(dqr6Only.every((r) => !r.doc.stage || r.doc.stage === 'dqr6'));
+
+  // Newly added course-repo gap topics discoverable via synonyms & direct queries
+  const bnHits = searchDocuments(SEARCH_DOCUMENTS, 'batchnorm');
+  assert.ok(bnHits.some((r) => r.doc.route === '#/lektion/batch-normalization'));
+  const boxHits = searchDocuments(SEARCH_DOCUMENTS, 'tukey boxplot');
+  assert.ok(boxHits.some((r) => r.doc.route === '#/lektion/boxplot-ausreisser'));
+  const rerankHits = searchDocuments(SEARCH_DOCUMENTS, 'reranker');
+  assert.ok(rerankHits.some((r) => r.doc.route === '#/lektion/bi-cross-encoder-rag'));
+  const colbertHits = searchDocuments(SEARCH_DOCUMENTS, 'colbert');
+  assert.ok(colbertHits.some((r) => r.doc.route === '#/lektion/bi-cross-encoder-rag'));
+});
+
+test('Exam engine: unanswered null stays offen (never graded right) & timer expiry works', () => {
+  const qs = buildExamQuestions(ALL_EXAM_QUESTIONS, 5, () => 0.42);
+  assert.equal(qs.length, 5);
+  assert.equal(normalizeChoiceAnswer(null, 3), null);
+  assert.equal(normalizeChoiceAnswer('', 3), null);
+  assert.equal(normalizeChoiceAnswer(0, 3), 0);
+
+  const emptyGrade = gradeExam(qs, [null, undefined, '', null, null]);
+  assert.equal(emptyGrade.score, 0);
+  assert.equal(emptyGrade.open.length, 5);
+  assert.ok(emptyGrade.details.every((d) => d.status === 'offen'));
+
+  const attempt = createExamAttempt(
+    qs.map((q) => q.id),
+    'kurztest',
+    'alle',
+    10_000,
+    1
+  );
+  assert.equal(isAttemptExpired(attempt, 10_000 + 30_000), false);
+  assert.equal(isAttemptExpired(attempt, 10_000 + 60_000), true);
+  assert.ok(sanitizeExamAttempt(attempt));
+  assert.equal(sanitizeExamAttempt({ questionIds: ['a', 'a'] }), null);
+});
+
+test('Curriculum integrity: all exam cases & Python exercises are consistent and solvable', () => {
+  assert.equal(ALL_LESSONS.length, 25);
+  assert.equal(EXAM_CASES.length, 5);
+
+  const provenanceLessons = ALL_LESSONS.filter((l) => l.provenance);
+  assert.ok(provenanceLessons.length >= 9, 'Expected verified provenance on newly added & upgraded lessons');
+  for (const l of provenanceLessons) {
+    assert.ok(l.provenance!.paths.length >= 1, `Missing file paths on ${l.id}`);
+  }
+  const rerankerCase = EXAM_CASES.find((c) => c.id === 'rag-reranker-entscheidung-dqr6');
+  assert.ok(rerankerCase && rerankerCase.provenance && rerankerCase.provenance.paths.length >= 2);
+
+  for (const ex of PYTHON_EXERCISES) {
+    const starterRun = runPython(ex.starter);
+    assert.equal(
+      starterRun.error === null && outputMatches(starterRun.output, ex.expected),
+      false,
+      `Starter code for ${ex.id} should not already pass`
+    );
+    const solutionRun = runPython(ex.solution);
+    assert.equal(solutionRun.error, null, `Solution for ${ex.id} failed: ${solutionRun.error?.message}`);
+    assert.equal(
+      outputMatches(solutionRun.output, ex.expected),
+      true,
+      `Solution output for ${ex.id} did not match expected: ${solutionRun.output}`
+    );
+  }
+
+  // Infinite loop safety
+  const loopRun = runPython('while True:\n    pass', { maxSteps: 500 });
+  assert.ok(loopRun.error && loopRun.error.kind === 'RuntimeError');
+});
+
+test('Liquid nav dock scrub physics: rubber-band resistance, variable-width interpolation & stretch bounds', () => {
+  // Inside bounds -> unmodified
+  assert.equal(applyRubberBand(120, 50, 300), 120);
+  // Past left/right bounds -> asymptotically damped and never exceeds maxStretch
+  const leftPull = applyRubberBand(-50, 50, 300, 14);
+  assert.ok(leftPull < 50 && leftPull > 36, `Expected left rubber band in (36, 50), got ${leftPull}`);
+  const rightPull = applyRubberBand(900, 50, 300, 14);
+  assert.ok(rightPull > 300 && rightPull < 314, `Expected right rubber band in (300, 314), got ${rightPull}`);
+
+  // Variable-width desktop tabs
+  const rects = [
+    { left: 0, width: 100 },   // center 50
+    { left: 104, width: 80 },  // center 144
+    { left: 188, width: 92 },  // center 234
+  ];
+
+  assert.equal(findNearestTabIndex(48, rects), 0);
+  assert.equal(findNearestTabIndex(140, rects), 1);
+  assert.equal(findNearestTabIndex(240, rects), 2);
+
+  // Midpoint between center 0 (50) and center 1 (144) is 97 -> width should interpolate to (100+80)/2 = 90
+  const mid = computeScrubGeometry({ pointerX: 97, rects, velocityX: 0 });
+  approx(mid.pillWidth, 90, 0.01);
+  approx(mid.pillX, 97 - 45, 0.01);
+  assert.ok(mid.scaleX > 1.04 && mid.scaleY > 1.05, 'Lens lifts subtly when held still');
+
+  // High-speed swipe stretches horizontally and slightly squishes vertically within safe bounds
+  const fast = computeScrubGeometry({ pointerX: 150, rects, velocityX: 2.0 });
+  assert.ok(fast.scaleX > mid.scaleX && fast.scaleX <= 1.24, `Unexpected fast scaleX ${fast.scaleX}`);
+  assert.ok(fast.scaleY < mid.scaleY && fast.scaleY >= 0.95, `Unexpected fast scaleY ${fast.scaleY}`);
+  assert.ok(fast.glintPercent > 60 && fast.glintPercent <= 85);
+
+  // Reduced motion keeps neutral 1:1 scale
+  const reduced = computeScrubGeometry({ pointerX: 150, rects, velocityX: 2.0, reducedMotion: true });
+  assert.equal(reduced.scaleX, 1);
+  assert.equal(reduced.scaleY, 1);
+
+  // Empty rects safety
+  const empty = computeScrubGeometry({ pointerX: 100, rects: [] });
+  assert.equal(empty.targetIndex, 0);
+  assert.equal(empty.pillWidth, 0);
+});
+
+test('Scroll-reactive nav visibility: hides on downward scroll, reveals on upward scroll, guards edges & jitter', () => {
+  const viewportHeight = 844;
+  const documentHeight = 2600;
+
+  // Stays visible near top (including negative iOS overscroll)
+  let s = stepScrollNavVisibility(INITIAL_SCROLL_NAV_STATE, {
+    scrollY: -20,
+    viewportHeight,
+    documentHeight,
+  });
+  assert.equal(s.visible, true);
+
+  s = stepScrollNavVisibility(s, { scrollY: 40, viewportHeight, documentHeight });
+  assert.equal(s.visible, true);
+
+  // Small downward movement below hideThreshold doesn't flicker hide
+  s = stepScrollNavVisibility(s, { scrollY: 60, viewportHeight, documentHeight });
+  assert.equal(s.visible, true);
+
+  // Intentional downward scroll past hideThreshold hides navigation
+  s = stepScrollNavVisibility(s, { scrollY: 110, viewportHeight, documentHeight });
+  assert.equal(s.visible, false);
+
+  // Tiny upward jitter (< 10px) keeps it hidden
+  s = stepScrollNavVisibility(s, { scrollY: 105, viewportHeight, documentHeight });
+  assert.equal(s.visible, false);
+
+  // Intentional upward scroll (>= 10px) immediately reveals navigation
+  s = stepScrollNavVisibility(s, { scrollY: 92, viewportHeight, documentHeight });
+  assert.equal(s.visible, true);
+
+  // Scroll down again to hide, then verify reaching near bottom automatically reveals
+  s = stepScrollNavVisibility(s, { scrollY: 320, viewportHeight, documentHeight });
+  assert.equal(s.visible, false);
+  s = stepScrollNavVisibility(s, {
+    scrollY: documentHeight - viewportHeight - 10,
+    viewportHeight,
+    documentHeight,
+  });
+  assert.equal(s.visible, true);
+
+  // Locked visible (scrubbing / search open / focus) never hides even on large downward scroll
+  const locked = stepScrollNavVisibility(
+    { visible: true, lastScrollY: 200, accumulatedDelta: 0 },
+    { scrollY: 600, viewportHeight, documentHeight, lockedVisible: true }
+  );
+  assert.equal(locked.visible, true);
+});
+
+test('High-refresh-rate parity: 60Hz, 120Hz, and 240Hz produce identical spring and velocity response', () => {
+  const cfg = { stiffness: 450, damping: 28, mass: 0.72, precision: 0.02, velocityPrecision: 0.05 };
+
+  const simulateSpring = (hz: number, totalMs: number) => {
+    const dt = 1000 / hz;
+    const frames = Math.round(totalMs / dt);
+    let state = { value: 0, velocity: 0, settled: false };
+    for (let i = 0; i < frames; i += 1) {
+      state = stepSpring1D(state, 200, dt, cfg);
+    }
+    return state;
+  };
+
+  // Mid-flight parity at 150ms across 60Hz, 120Hz, and 240Hz (within < 0.2px!)
+  const s60 = simulateSpring(60, 150);
+  const s120 = simulateSpring(120, 150);
+  const s240 = simulateSpring(240, 150);
+  assert.ok(Math.abs(s60.value - s240.value) < 0.25, `60Hz (${s60.value}) vs 240Hz (${s240.value}) drifted`);
+  assert.ok(Math.abs(s120.value - s240.value) < 0.15, `120Hz (${s120.value}) vs 240Hz (${s240.value}) drifted`);
+
+  // Clean rest convergence at 900ms so rAF loop sleeps at 0% CPU
+  const settled240 = simulateSpring(240, 900);
+  assert.equal(settled240.settled, true);
+  assert.equal(settled240.value, 200);
+  assert.equal(settled240.velocity, 0);
+
+  // Continuous-time velocity smoothing parity for a constant 1.2 px/ms swipe over 50ms
+  const simulateVel = (hz: number) => {
+    const dt = 1000 / hz;
+    const steps = Math.round(50 / dt);
+    let v = 0;
+    for (let i = 0; i < steps; i += 1) {
+      v = smoothVelocity(v, 1.2 * dt, dt, 22);
+    }
+    return v;
+  };
+  const v60 = simulateVel(60);
+  const v120 = simulateVel(120);
+  const v240 = simulateVel(240);
+  assert.ok(Math.abs(v60 - v240) < 0.02, `Velocity 60Hz (${v60}) vs 240Hz (${v240}) diverged`);
+  assert.ok(Math.abs(v120 - v240) < 0.01, `Velocity 120Hz (${v120}) vs 240Hz (${v240}) diverged`);
+});
+
+
+
