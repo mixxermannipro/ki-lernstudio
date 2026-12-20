@@ -1,46 +1,74 @@
 # KI-Lernstudio
 
-Eine interaktive Lernapp zur Weiterbildung in KI und maschinellem Lernen. Sie führt von der Erklärung über eine Beispielrechnung zur eigenen Übung.
+Eine interaktive Lernapp zur Weiterbildung in KI und maschinellem Lernen
+(Bachelor Professional, IHK Region Stuttgart, DQR 5 und DQR 6). Jede Lektion
+führt von der Erklärung über eine Beispielrechnung zur eigenen Übung.
 
 **[Lernstudio öffnen](https://ki-lernstudio.pages.dev)** · **[Mitmachen](CONTRIBUTING.md)**
 
 ## Inhalt
 
-- Themenübersicht für KI-Grundlagen, Daten, Statistik, Regression, Modellbewertung, Bäume, kNN, Projekte, Recht und Lernpraxis
-- Aufklappbare Lektionen, Rechenlabore mit eigenen Werten, Formelsammlung und Glossar
-- Python-Simulator mit Erklärungen, Übungen und Musterlösungen: Python-Code läuft direkt im Browser (Mini-Python mit Variablen, Listen, Schleifen, Funktionen und `import math`), ohne Server und ohne Installation
-- Prüfungstraining mit Quellenbezug zum Kurs und zum DQR-5-Rahmenplan, Kurztest mit Timer oder Üben ohne Zeitdruck (Fortsetzen nach Navigation/Reload, offene Fragen werden ausgewertet und gezeigt) sowie ein eigener DQR-6-Fall zu Fehlerkosten, Datenschutz, Pilot und Einführung mit IHK-Quellen (§§ 3–9)
-- Hell- und Dunkelmodus, Bedienung per Touch und Tastatur
-- Lernfortschritt im Browser des jeweiligen Geräts
+- **Lernpfad:** 41 Lektionen von Anfänger bis Profi – Daten und Klassifikation,
+  Statistik, Metriken und Fehlerkosten, Clustering und PCA, Regression und
+  Zeitreihen, CNN, Pruning und Ensembles, PyTorch-Training, SDLC und Testen,
+  Python und OOP sowie DQR 6: Autoencoder und VAE, Word2Vec, Transformer und
+  Vision Transformer, LoRA, RAG- und LLM-Evaluation, Agenten, Skills und
+  PDF-Pipeline.
+- **Lernweg in vier Schritten:** Lektion lesen → Aufgabe rechnen → im Labor
+  ausprobieren → Prüfung simulieren. Fehler werden adaptiv mit neuen Zahlen
+  wiederholt.
+- **Labore:** Interaktive Werkbänke für Metriken und Fehlerkosten, Gini,
+  kNN und Skalierung, Boxplot und Batch Normalization, PCA/CNN/Zeitreihen,
+  Attention, LoRA, RAG-Reranking und LangGraph.
+- **Prüfung:** Kurztest mit Timer oder Üben ohne Zeitdruck, 13 Betriebsfälle
+  mit Rechenaufgaben und Begründungsaufgaben, IHK-Bereiche und Operatoren.
+- **Python:** Echte Python-Ausführung im Browser (Pyodide, WebAssembly) mit
+  14 Übungen von Schleifen bis zum Trainingsbeispiel. Ohne Internet greift
+  automatisch ein lokaler Mini-Python-Simulator.
+- **Nachschlagewerk:** 37 Formeln und 74 Glossarbegriffe, durchsuchbar.
+- Ruhiges Apple-Design, Hell- und Dunkelmodus, Bedienung per Touch und
+  Tastatur, Fortschritt im Browser des jeweiligen Geräts.
 
-Die App ist eine kursbegleitende Lernhilfe. Lerntexte und Visualisierungen sind für die App erstellt. Private Kursdateien, personenbezogene Daten und Originalprüfungen gehören nicht in dieses Repository.
+Die App ist eine kursbegleitende Lernhilfe. Lerntexte und Beispiele sind für
+die App erstellt und auf Grundlage der Kursmaterialien (DQR5_Material,
+DQR6_Material und der Wochen 1–9) nachgerechnet. Private Kursdateien,
+personenbezogene Daten und Originalprüfungen gehören nicht in dieses Repository.
 
 ## Lokal starten
 
-Benötigt werden ein Browser und Python 3. Es ist keine Paketinstallation für die App nötig.
+Benötigt werden Node.js ab Version 22.
 
 ```sh
-python3 -m http.server 8000 --directory public
+npm ci
+npm run dev
 ```
 
-Öffne [localhost:8000](http://localhost:8000). Für die Rechentests mit Node.js ab Version 22:
+Öffne [localhost:3000](http://localhost:3000). Für die Prüfungen:
 
 ```sh
-node --test
+npm run lint
+npm test
+npm run build
 ```
 
 ## Projektaufbau
 
-- `public/lessons.mjs` ordnet Lektionen ihren Themen zu. `public/topic-content.mjs` enthält ergänzende Erklärungen und Selbstchecks.
-- `public/labs.mjs` verknüpft Eingaben mit Rechenwegen und Diagrammen.
-- `public/exam-content.mjs` enthält die Zuordnung zu Prüfungsquellen und eigens formulierte Übungsfälle.
-- `public/reference.mjs` enthält Formeln und Begriffe.
-- `public/math.mjs` enthält gemeinsame Rechenfunktionen.
-- `public/python-simulator.mjs` ist ein kleiner, sicherer Python-Interpreter (Teilmenge von Python, ohne `eval`); `public/python-content.mjs` enthält die Übungen, Beispiele und Erklärungen, `public/python-ui.mjs` die Seite dazu.
-- `public/app.mjs` und `style.css` steuern Darstellung und Bedienung.
+- `src/data/` enthält die Lerninhalte: `curriculumDqr5.ts`,
+  `curriculumDqr6.ts`, `courseExpansionDqr5.ts`, `courseExpansionDqr6.ts` und
+  `courseExpansionReference.ts` (Fälle, Formeln, Glossar, Python-Übungen).
+  `src/data/catalog.ts` führt alles zusammen und baut den Suchindex.
+- `src/components/` enthält Startseite, Lektionsansicht, Labore, Prüfungsstudio,
+  Python-Labor und Nachschlagewerk.
+- `src/lib/` enthält Mathematik, Prüfungs-Engine, adaptive Fehlerwiederholung,
+  Suche, den Python-Simulator und den Pyodide-Lader.
+- `public/` ist das fertige Build-Artefakt (`npm run build:pages`), das
+  Cloudflare Pages ausliefert. Es wird nicht von Hand editiert; die CI prüft,
+  dass es aktuell ist.
 
 ## Automatische Veröffentlichung
 
-GitHub Actions prüft Pull Requests mit Node.js und Chromium. Cloudflare Pages ist mit diesem Repository verbunden. Bei Änderungen an `main` prüft Cloudflare die Rechenfunktionen erneut und veröffentlicht dann die statischen Dateien aus `public/`. Pull Requests und andere Branches ändern die Live-App nicht.
-
-Die App verwendet den Free Plan von Cloudflare Pages und Standard-Runner von GitHub Actions für das öffentliche Repository. Es gibt keine kostenpflichtige Datenbank und kein KI-API-Konto. Preview-Deployments sind deaktiviert, um das kostenlose Build-Kontingent für Produktionsupdates zu nutzen.
+GitHub Actions prüft Pull Requests (Lint, Tests, Build, Pages-Artefakt).
+Cloudflare Pages ist mit diesem Repository verbunden und veröffentlicht bei
+Änderungen an `main` die Dateien aus `public/`. Pull Requests und andere
+Branches ändern die Live-App nicht. Es gibt keine Datenbank und kein
+KI-API-Konto; der Fortschritt bleibt im Browser.

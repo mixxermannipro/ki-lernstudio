@@ -10,4 +10,4 @@ Lernpfad für den bisherigen Stoff, interaktive Rechenlabore, durchsuchbare Form
 
 ## Technik
 
-Delegiert. Statische Web-App aus HTML, CSS und JavaScript ohne zusätzliche Laufzeitabhängigkeiten. Öffentliche Inhalte sind eigene Lerntexte, Rechnungen und Beispieldaten.
+React- und Vite-App (TypeScript, Tailwind CSS). Python läuft im Browser über Pyodide (echte CPython) mit Mini-Python-Simulator als Offline-Fallback. Öffentliche Inhalte sind eigene Lerntexte, Rechnungen und Beispieldaten, abgeleitet aus den Kursmaterialien DQR 5/DQR 6 und den Wochen 1–9.
