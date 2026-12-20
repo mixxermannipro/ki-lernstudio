@@ -321,7 +321,7 @@ export default function App() {
             navVisible ? '' : 'pointer-events-none'
           }`}
         >
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-3 lg:gap-6">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-3 lg:gap-6">
             {/* Zone 1: Brand Wordmark */}
             <a
               href="#/"
@@ -375,7 +375,7 @@ export default function App() {
         {/* Main Content Canvas */}
         <main
           id="main-content"
-          className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-24 md:pb-14"
+          className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-24 md:pb-14"
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
@@ -461,7 +461,7 @@ export default function App() {
 
         {/* Quiet Footer with Appearance Control */}
         <footer className="border-t border-slate-200/70 dark:border-slate-800/80 py-6 pb-24 md:pb-6">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
             <div>
               KI-Lernstudio · DQR 5 & DQR 6 · 100 % statisch, lokal im Browser gespeichert · Keine Originalprüfungen
             </div>

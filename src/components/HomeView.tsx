@@ -77,17 +77,8 @@ export function HomeView({
   return (
     <div className="space-y-10">
       {/* Hero Section: Fast 2-click entry into DQR 5, DQR 6, or Fehlerwiederholung */}
-      <section className="glass-panel rounded-[2rem] p-6 sm:p-9 relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-20 w-72 h-72 rounded-full bg-sky-400/18 dark:bg-sky-500/15 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 left-1/3 w-64 h-64 rounded-full bg-indigo-400/12 dark:bg-indigo-500/12 blur-3xl"
-        />
-
-        <div className="relative space-y-6">
+      <section className="glass-panel rounded-[2rem] p-6 sm:p-9">
+        <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs font-medium text-sky-700 dark:text-sky-400">
               Bachelor Professional KI & ML · IHK Region Stuttgart · DQR 5 & DQR 6
@@ -265,6 +256,45 @@ export function HomeView({
             )}
           </div>
         </div>
+      </section>
+
+      {/* Lernweg in vier Schritten – immer derselbe Ablauf, überall in der App. */}
+      <section className="space-y-4" aria-label="So lernst du hier">
+        <div>
+          <p className="text-xs font-medium text-sky-700 dark:text-sky-400">Der Lernweg</p>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 text-balance">
+            In vier Schritten zur Prüfung
+          </h2>
+          <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 max-w-2xl leading-relaxed">
+            Jede Lektion folgt demselben Ablauf. Du musst nichts raten: Lies, rechne,
+            probiere aus – und prüfe dich selbst, bevor du zur nächsten Lektion gehst.
+          </p>
+        </div>
+        <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { n: '1', title: 'Lektion lesen', body: 'Erklärung, Beispielrechnung und typischer Fehler – in wenigen Minuten.', route: `#/lektion/${continueLesson.id}`, cta: 'Lektion öffnen' },
+            { n: '2', title: 'Aufgabe rechnen', body: 'Eigene Zahlen, sofortige Rückmeldung mit Rechenweg und Diagnose.', route: '#/pruefung?tab=fehler', cta: 'Fehlerwiederholung' },
+            { n: '3', title: 'Im Labor ausprobieren', body: 'Werte ziehen und sehen, wie sich Metriken, Kurven und Netze verändern.', route: '#/labor/metrik-kosten', cta: 'Labor öffnen' },
+            { n: '4', title: 'Prüfung simulieren', body: 'Kurztest mit Timer oder Betriebsfälle mit Begründung – wie in der echten Prüfung.', route: '#/pruefung', cta: 'Prüfung starten' },
+          ].map((step) => (
+            <li key={step.n} className="glass-panel rounded-3xl p-5 flex flex-col gap-3">
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-sky-600 text-sm font-semibold text-white">
+                {step.n}
+              </span>
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">{step.title}</h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mt-1">{step.body}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate(step.route)}
+                className="mt-auto inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-400 hover:underline self-start min-h-[32px]"
+              >
+                {step.cta} <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </li>
+          ))}
+        </ol>
       </section>
 
       {/* Featured Interactive Labs Strip (Balanced 2x2 grid for 4 featured labs) */}
