@@ -68,7 +68,7 @@ npm run build
 ## Automatische Veröffentlichung
 
 GitHub Actions prüft Pull Requests (Lint, Tests, Build, Pages-Artefakt).
-Cloudflare Pages ist mit diesem Repository verbunden und veröffentlicht bei
-Änderungen an `main` die Dateien aus `public/`. Pull Requests und andere
+Cloudflare Pages ist mit diesem Repository verbunden und baut bei jedem
+Merge auf `main` automatisch neu (`npm run build:pages`). Pull Requests und andere
 Branches ändern die Live-App nicht. Es gibt keine Datenbank und kein
 KI-API-Konto; der Fortschritt bleibt im Browser.
