@@ -328,6 +328,11 @@ export function sanitizeCaseDraft(raw: unknown): CaseDraft | null {
   };
 }
 
+export interface FlashcardProgress {
+  box: 1 | 2 | 3;
+  lastReviewedAt: number;
+}
+
 export interface AppPersistedState {
   version: 2;
   theme: ThemeMode;
@@ -344,6 +349,7 @@ export interface AppPersistedState {
   pythonDone: string[];
   pythonCode: Record<string, string>;
   caseDrafts: Record<string, CaseDraft>;
+  flashcardProgress: Record<string, FlashcardProgress>;
   migratedLegacyCount: number;
 }
 
@@ -404,6 +410,7 @@ export function createDefaultState(): AppPersistedState {
     pythonDone: [],
     pythonCode: {},
     caseDrafts: {},
+    flashcardProgress: {},
     migratedLegacyCount: 0,
   };
 }
@@ -438,6 +445,23 @@ function stringRecord(raw: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (typeof v === 'string') out[k] = v;
+  }
+  return out;
+}
+
+function sanitizeFlashcardProgress(raw: unknown): Record<string, FlashcardProgress> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, FlashcardProgress> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+    const item = v as Record<string, unknown>;
+    const box = item.box;
+    if (box === 1 || box === 2 || box === 3) {
+      out[k] = {
+        box,
+        lastReviewedAt: typeof item.lastReviewedAt === 'number' && Number.isFinite(item.lastReviewedAt) ? item.lastReviewedAt : 0,
+      };
+    }
   }
   return out;
 }
@@ -485,6 +509,7 @@ export function sanitizePersistedState(raw: unknown, validLessonIds: Set<string>
       }
       return drafts;
     })(),
+    flashcardProgress: sanitizeFlashcardProgress(parsed.flashcardProgress),
     migratedLegacyCount: typeof parsed.migratedLegacyCount === 'number' ? parsed.migratedLegacyCount : 0,
   };
 }

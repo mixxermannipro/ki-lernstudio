@@ -8,6 +8,7 @@ import {
   ALL_GLOSSARY,
   ALL_PYTHON_EXERCISES,
 } from './referenceAndExam';
+import { EXTRA_EXAM_QUESTIONS } from './examQuestionsExtra';
 import type {
   DifficultyLevel,
   DqrStage,
@@ -236,10 +237,13 @@ export const LAB_BY_ID = new Map<string, LabDescriptor>(
   LAB_CATALOG.map((lab) => [lab.id, lab])
 );
 
-export const ALL_EXAM_QUESTIONS: ExamQuestion[] = ALL_LESSONS.map((lesson) => {
-  const mod = MODULE_BY_ID.get(lesson.moduleId);
-  return lessonToExamQuestion(lesson, mod ? mod.title : lesson.stage.toUpperCase());
-});
+export const ALL_EXAM_QUESTIONS: ExamQuestion[] = [
+  ...ALL_LESSONS.map((lesson) => {
+    const mod = MODULE_BY_ID.get(lesson.moduleId);
+    return lessonToExamQuestion(lesson, mod ? mod.title : lesson.stage.toUpperCase());
+  }),
+  ...EXTRA_EXAM_QUESTIONS,
+];
 
 export const STAGE_LABELS: Record<DqrStage, string> = {
   dqr5: 'DQR 5 · Berufsspezialist',

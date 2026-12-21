@@ -138,7 +138,7 @@ export default function App() {
       const dark = state.theme === 'dark' || (state.theme === 'system' && mq.matches);
       document.documentElement.classList.toggle('dark', dark);
       const metaTheme = document.querySelector('meta[name="theme-color"]');
-      if (metaTheme) metaTheme.setAttribute('content', dark ? '#0b1120' : '#f5f7fb');
+      if (metaTheme) metaTheme.setAttribute('content', dark ? '#09090b' : '#f5f5f7');
     };
     apply();
     mq.addEventListener('change', apply);
@@ -313,6 +313,16 @@ export default function App() {
       pythonDone: prev.pythonDone.includes(exerciseId)
         ? prev.pythonDone
         : [...prev.pythonDone, exerciseId],
+    }));
+  }, []);
+
+  const handleRateFlashcard = useCallback((cardId: string, box: 1 | 2 | 3) => {
+    setState((prev) => ({
+      ...prev,
+      flashcardProgress: {
+        ...prev.flashcardProgress,
+        [cardId]: { box, lastReviewedAt: Date.now() },
+      },
     }));
   }, []);
 
@@ -512,6 +522,8 @@ export default function App() {
                   initialTab={route.tab}
                   initialQuery={route.query}
                   initialStage={route.stage}
+                  flashcardProgress={state.flashcardProgress}
+                  onRateFlashcard={handleRateFlashcard}
                   onNavigate={navigate}
                 />
               )}
@@ -526,136 +538,102 @@ export default function App() {
           </p>
         )}
 
-        <section aria-label="Sicherung" className="max-w-5xl mx-auto px-4 sm:px-6 pb-6">
-          <div className="rounded-2xl border border-slate-200/70 dark:border-slate-700/70 p-4 flex flex-wrap items-center gap-3">
-            <div className="min-w-56 flex-1">
-              <p className="text-sm font-semibold text-slate-900 dark:text-white">Dein Stand sichern</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Fortschritt bleibt lokal in diesem Browser. Export und Import sind freiwillig – es gibt kein Konto und keinen Geräteabgleich.
-              </p>
-            </div>
-            <button type="button" onClick={handleExportBackup} className="min-h-[44px] rounded-xl px-4 py-2 text-sm font-medium bg-slate-900/5 dark:bg-white/10 text-slate-700 dark:text-slate-200">
-              Stand exportieren
-            </button>
-            <button type="button" onClick={() => importFileRef.current?.click()} className="min-h-[44px] rounded-xl px-4 py-2 text-sm font-medium bg-slate-900/5 dark:bg-white/10 text-slate-700 dark:text-slate-200">
-              Stand importieren …
-            </button>
-            <input ref={importFileRef} type="file" accept="application/json,.json" className="sr-only" aria-label="Backup-Datei wählen"
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleImportFile(f); e.target.value = ''; }} />
-          </div>
-          {importError && <p role="alert" className="pt-3 text-sm font-medium text-rose-700 dark:text-rose-300">{importError}</p>}
-          {importPreview && (
-            <div className="mt-3 rounded-2xl border border-sky-500/40 bg-sky-500/5 p-4 space-y-3" role="dialog" aria-label="Backup-Vorschau">
-              <p className="text-sm font-semibold text-slate-900 dark:text-white">Import prüfen – erst bestätigen, dann wird ersetzt</p>
-              <p className="text-xs text-slate-600 dark:text-slate-300">
-                Exportiert am {new Date(importPreview.preview.exportedAt).toLocaleString('de-DE')} · {importPreview.preview.doneLessons} erledigte Lektionen · {importPreview.preview.mistakes} Fehler-Einträge · {importPreview.preview.caseDrafts} Fallentwürfe · {importPreview.preview.pythonDone} Python-Aufgaben · {importPreview.preview.pythonCodeEntries} gespeicherte Code-Einträge · {importPreview.preview.hasRunningExam ? 'laufender Kurztest vorhanden · ' : ''}{importPreview.preview.hasFinishedExam ? 'abgeschlossener Kurztest vorhanden' : ''}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Beim Bestätigen wird der aktuelle lokale Stand durch die Datei ersetzt. Exportiere vorher, wenn du den aktuellen Stand behalten willst.</p>
-              <div className="flex gap-2">
-                <button type="button" onClick={handleConfirmImport} className="min-h-[44px] rounded-xl px-4 py-2 text-sm font-semibold bg-sky-500 text-white">Wiederherstellen</button>
-                <button type="button" onClick={() => setImportPreview(null)} className="min-h-[44px] rounded-xl px-4 py-2 text-sm font-medium bg-slate-900/5 dark:bg-white/10 text-slate-700 dark:text-slate-200">Abbrechen</button>
+        {/* Quiet Footer with Appearance & Single Backup Control */}
+        <footer className="border-t border-slate-200/70 dark:border-white/8 py-6 pb-24 md:pb-8 no-print">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span>KI-Lernstudio · DQR 5 &amp; DQR 6 · Lokal im Browser</span>
+                <span className="hidden sm:inline text-slate-300 dark:text-zinc-700">|</span>
+                <button
+                  type="button"
+                  onClick={handleExportBackup}
+                  className="font-medium text-slate-700 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400 transition-colors"
+                >
+                  Stand exportieren
+                </button>
+                <button
+                  type="button"
+                  onClick={() => importFileRef.current?.click()}
+                  className="font-medium text-slate-700 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400 transition-colors"
+                >
+                  Importieren …
+                </button>
+                <input
+                  ref={importFileRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="sr-only"
+                  aria-label="Backup-Datei wählen"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleImportFile(f);
+                    e.target.value = '';
+                  }}
+                />
+              </div>
+
+              <div className="inline-flex items-center gap-0.5 rounded-full p-1 glass-subtle">
+                {(
+                  [
+                    { id: 'system', label: 'System', Icon: Monitor },
+                    { id: 'light', label: 'Hell', Icon: Sun },
+                    { id: 'dark', label: 'Dunkel', Icon: Moon },
+                  ] as const
+                ).map(({ id, label, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setState((prev) => ({ ...prev, theme: id as ThemeMode }))}
+                    aria-pressed={state.theme === id}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full transition-colors ${
+                      state.theme === id
+                        ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-xs font-medium'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
-          )}
-        </section>
 
-        {/* Quiet Footer with Appearance Control */}
-        <footer className="border-t border-slate-200/70 dark:border-slate-800/80 py-6 pb-24 md:pb-6">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
-            <div>
-              KI-Lernstudio · DQR 5 & DQR 6 · 100 % statisch, lokal im Browser gespeichert · Keine Originalprüfungen
-            </div>
-            <div className="inline-flex items-center gap-1 rounded-xl p-1 glass-subtle">
-              {(
-                [
-                  { id: 'system', label: 'System', Icon: Monitor },
-                  { id: 'light', label: 'Hell', Icon: Sun },
-                  { id: 'dark', label: 'Dunkel', Icon: Moon },
-                ] as const
-              ).map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setState((prev) => ({ ...prev, theme: id as ThemeMode }))}
-                  aria-pressed={state.theme === id}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition-colors ${
-                    state.theme === id
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-medium'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-800/60 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-medium text-slate-700 dark:text-slate-200">Deine Daten (nur in diesem Browser):</span>
-            <button
-              type="button"
-              onClick={() => {
-                const blob = new Blob([JSON.stringify(createBackup(state), null, 2)], { type: 'application/json' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = 'ki-lernstudio-sicherung.json';
-                a.click();
-                URL.revokeObjectURL(url);
-              }}
-              className="rounded-xl px-3 py-2 min-h-[36px] glass-subtle font-medium text-slate-700 dark:text-slate-200"
-            >
-              Fortschritt exportieren
-            </button>
-            <label className="rounded-xl px-3 py-2 min-h-[36px] glass-subtle font-medium text-slate-700 dark:text-slate-200 cursor-pointer inline-flex items-center">
-              Sicherung importieren
-              <input
-                type="file"
-                accept="application/json,.json"
-                className="sr-only"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (!file) return;
-                  setImportError(null);
-                  try {
-                    const parsed = JSON.parse(await file.text());
-                    const preview = previewBackup(parsed, VALID_LESSON_IDS);
-                    if (!preview) {
-                      setImportError('Diese Datei ist keine gültige KI-Lernstudio-Sicherung. Es wurde nichts geändert.');
-                      setImportPreview(null);
-                    } else {
-                      setImportPreview({ preview, raw: parsed });
-                    }
-                  } catch {
-                    setImportError('Die Datei konnte nicht gelesen werden. Es wurde nichts geändert.');
-                    setImportPreview(null);
-                  }
-                }}
-              />
-            </label>
-            {importError && <span role="alert" className="text-rose-700 dark:text-rose-300 font-medium">{importError}</span>}
+            {importError && (
+              <p role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">
+                {importError}
+              </p>
+            )}
+
             {importPreview && (
-              <span className="flex flex-wrap items-center gap-2 rounded-xl bg-sky-500/10 border border-sky-500/30 px-3 py-2 text-slate-700 dark:text-slate-200">
-                <span>
-                  Vorschau: {importPreview.preview.doneLessons} erledigte Lektionen, {importPreview.preview.mistakes} Fehler, {importPreview.preview.caseDrafts} Fallentwürfe, {importPreview.preview.pythonDone} Python-Aufgaben
-                  {importPreview.preview.hasRunningExam ? ', laufende Prüfung' : ''}. Übernehmen ersetzt den aktuellen Stand.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const imported = parseBackup(importPreview.raw, VALID_LESSON_IDS);
-                    if (imported) setState(imported);
-                    setImportPreview(null);
-                  }}
-                  className="rounded-xl px-3 py-1.5 min-h-[36px] bg-sky-500 text-white font-semibold"
-                >
-                  Übernehmen
-                </button>
-                <button type="button" onClick={() => setImportPreview(null)} className="rounded-xl px-3 py-1.5 min-h-[36px] glass-subtle font-medium">
-                  Abbrechen
-                </button>
-              </span>
+              <div
+                className="rounded-2xl border border-sky-500/35 bg-sky-500/6 p-4 space-y-2.5 text-xs"
+                role="dialog"
+                aria-label="Backup-Vorschau"
+              >
+                <p className="font-semibold text-slate-900 dark:text-white">
+                  Import prüfen — erst bestätigen, dann wird der lokale Stand ersetzt
+                </p>
+                <p className="text-slate-600 dark:text-slate-300">
+                  Exportiert am {new Date(importPreview.preview.exportedAt).toLocaleString('de-DE')} · {importPreview.preview.doneLessons} erledigte Lektionen · {importPreview.preview.mistakes} Fehler · {importPreview.preview.caseDrafts} Fallentwürfe · {importPreview.preview.pythonDone} Python-Aufgaben
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleConfirmImport}
+                    className="rounded-full px-4 py-1.5 font-semibold bg-[#0071e3] text-white"
+                  >
+                    Wiederherstellen
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImportPreview(null)}
+                    className="rounded-full px-4 py-1.5 font-medium glass-subtle text-slate-700 dark:text-slate-200"
+                  >
+                    Abbrechen
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         </footer>

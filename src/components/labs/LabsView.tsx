@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { LAB_CATALOG, STAGE_SHORT } from '../../data/catalog';
+import { SPRING_BOUNCY, SPRING_SNAPPY } from '../../lib/motion';
 import { MetricCostLab } from './MetricCostLab';
 import { RagEvalLab } from './RagEvalLab';
 import { AttentionLab } from './AttentionLab';
@@ -63,11 +64,11 @@ export function LabsView({ activeLabId, onSelectLab }: LabsViewProps) {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-sky-700 dark:text-sky-400">
-            Interaktive Werkbänke · Vorhersage, Experiment & Erklärung
+          <p className="text-xs font-medium text-sky-600 dark:text-sky-400">
+            Interaktive Werkbänke · Ausprobieren & verstehen
           </p>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-balance text-slate-900 dark:text-white mt-1">
-            Rechen- & Simulationslabore
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-balance text-slate-900 dark:text-white mt-0.5">
+            Rechen- &amp; Simulationslabore
           </h1>
         </div>
 
@@ -75,7 +76,7 @@ export function LabsView({ activeLabId, onSelectLab }: LabsViewProps) {
         <div
           role="tablist"
           aria-label="Stufe filtern"
-          className="inline-flex rounded-2xl p-1 glass-subtle isolate"
+          className="inline-flex rounded-full p-1 glass-subtle isolate"
         >
           {(
             [
@@ -90,7 +91,7 @@ export function LabsView({ activeLabId, onSelectLab }: LabsViewProps) {
               role="tab"
               aria-selected={stageFilter === tab.id}
               onClick={() => setStageFilter(tab.id)}
-              className={`relative min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-xl transition-colors ${
+              className={`relative min-h-[36px] px-3.5 py-1.5 text-xs font-medium rounded-full transition-colors ${
                 stageFilter === tab.id
                   ? 'text-slate-900 dark:text-white'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -99,8 +100,8 @@ export function LabsView({ activeLabId, onSelectLab }: LabsViewProps) {
               {stageFilter === tab.id && (
                 <motion.span
                   layoutId="labStagePill"
-                  transition={{ type: 'spring', stiffness: 450, damping: 30 }}
-                  className="absolute inset-0 rounded-xl bg-white dark:bg-slate-800 shadow-sm z-0"
+                  transition={SPRING_SNAPPY}
+                  className="absolute inset-0 rounded-full bg-white dark:bg-zinc-800 shadow-xs z-0"
                 />
               )}
               <span className="relative z-10">{tab.label}</span>
@@ -109,29 +110,29 @@ export function LabsView({ activeLabId, onSelectLab }: LabsViewProps) {
         </div>
       </header>
 
-      {/* Lab Selector Grid: Balanced 2 rows (6 + 5) on desktop, zero single-card orphan */}
-      <nav aria-label="Labor auswählen" className="grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+      {/* Readable 2/3/4-column selector — zero truncated titles */}
+      <nav aria-label="Labor auswählen" className="grid gap-2.5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         {visibleLabs.map((lab) => {
           const isActive = lab.id === currentLab.id;
           return (
             <motion.button
               key={lab.id}
               type="button"
-              whileHover={{ y: -1.5 }}
+              whileHover={{ y: -2 }}
               whileTap={{ scale: 0.98 }}
-              transition={{ type: 'spring', stiffness: 450, damping: 26 }}
+              transition={SPRING_SNAPPY}
               onClick={() => onSelectLab(lab.id)}
-              className={`text-left rounded-2xl px-3 py-2.5 border transition-all min-w-0 ${
+              className={`text-left rounded-2xl px-4 py-3 border transition-all ${
                 isActive
-                  ? 'glass-panel border-sky-500/60 ring-1 ring-sky-500/30'
-                  : 'glass-subtle border-transparent hover:border-slate-300/80 dark:hover:border-slate-700/80'
+                  ? 'bg-sky-500/10 border-sky-500/45 text-slate-950 dark:text-white shadow-xs'
+                  : 'glass-panel border-transparent hover:border-slate-300/80 dark:hover:border-white/20'
               }`}
             >
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 {STAGE_SHORT[lab.stage]} · {lab.sourceId}
               </div>
-              <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-white mt-0.5 leading-snug truncate">
-                {lab.shortTitle}
+              <div className="text-[13px] font-semibold text-slate-900 dark:text-white mt-0.5 leading-snug">
+                {lab.title}
               </div>
             </motion.button>
           );
@@ -145,7 +146,7 @@ export function LabsView({ activeLabId, onSelectLab }: LabsViewProps) {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -8 }}
-          transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+          transition={SPRING_BOUNCY}
         >
           {renderLab()}
         </motion.div>

@@ -84,6 +84,14 @@ function formatRemaining(ms: number): string {
   return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 }
 
+function getIhkGrade(percent: number): { note: string; label: string; color: string } {
+  if (percent >= 92) return { note: '1', label: 'Sehr gut', color: 'text-emerald-700 dark:text-emerald-300 bg-emerald-500/12 border-emerald-500/35' };
+  if (percent >= 81) return { note: '2', label: 'Gut', color: 'text-sky-700 dark:text-sky-300 bg-sky-500/12 border-sky-500/35' };
+  if (percent >= 67) return { note: '3', label: 'Befriedigend', color: 'text-indigo-700 dark:text-indigo-300 bg-indigo-500/12 border-indigo-500/35' };
+  if (percent >= 50) return { note: '4', label: 'Ausreichend', color: 'text-amber-800 dark:text-amber-300 bg-amber-500/12 border-amber-500/35' };
+  return { note: '5', label: 'Nicht bestanden', color: 'text-rose-700 dark:text-rose-300 bg-rose-500/12 border-rose-500/35' };
+}
+
 export function ExamStudioView({
   initialTab = 'kurztest',
   initialCaseId = null,
@@ -137,17 +145,17 @@ export function ExamStudioView({
     return () => window.clearInterval(id);
   }, [examAttempt, onFinishAttempt]);
 
-  const startTest = (mode: 'kurztest' | 'ueben') => {
+  const startTest = (mode: 'kurztest' | 'ueben', count = 10, minutes = EXAM_MINUTES) => {
     const pool = ALL_EXAM_QUESTIONS.filter(
       (q) => stageChoice === 'alle' || q.stage === stageChoice
     );
-    const set = buildExamSet(pool, Math.min(10, pool.length));
+    const set = buildExamSet(pool, Math.min(count, pool.length));
     const attempt = createExamAttempt(
       set.questions.map((q) => q.id),
       mode,
       stageChoice,
       Date.now(),
-      EXAM_MINUTES,
+      minutes,
       { choiceOrders: set.choiceOrders, seed: set.seed }
     );
     setNow(Date.now());
@@ -165,10 +173,13 @@ export function ExamStudioView({
   const handleSubmitExam = () => {
     if (!examAttempt) return;
     const graded = gradeExam(resolveAttemptQuestions(examAttempt, QUESTION_BY_ID), examAttempt.answers);
-    // Record failed questions for adaptive retry
+    // Record failed questions for adaptive retry (map extra exam questions to a valid lessonId)
     for (const detail of graded.details) {
       if (detail.status === 'falsch') {
-        onRecordMistake(detail.errorType, detail.id, undefined, detail.feedback);
+        const lessonId = LESSON_BY_ID.has(detail.id)
+          ? detail.id
+          : (lessonForErrorType(detail.errorType) ?? 'landkarte');
+        onRecordMistake(detail.errorType, lessonId, undefined, detail.feedback);
       }
     }
     onFinishAttempt(
@@ -291,18 +302,28 @@ export function ExamStudioView({
                   type="button"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.97 }}
-                  onClick={() => startTest('kurztest')}
-                  className="inline-flex items-center gap-2 rounded-2xl px-5 py-3 text-sm font-semibold bg-sky-500 text-white hover:bg-sky-600 shadow-sm transition-colors"
+                  onClick={() => startTest('kurztest', 20, 30)}
+                  className="inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold bg-[#0071e3] text-white hover:bg-[#0077ed] shadow-xs transition-colors"
                 >
                   <Clock className="w-4 h-4" />
-                  Kurztest starten ({EXAM_MINUTES} Min.)
+                  Probeklausur (20 Fragen · 30 Min.)
                 </motion.button>
                 <motion.button
                   type="button"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.97 }}
-                  onClick={() => startTest('ueben')}
-                  className="inline-flex items-center gap-2 rounded-2xl px-5 py-3 text-sm font-semibold glass-subtle text-slate-800 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-slate-800/70 transition-colors"
+                  onClick={() => startTest('kurztest', 10, EXAM_MINUTES)}
+                  className="inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold glass-subtle text-slate-900 dark:text-white hover:bg-slate-900/10 dark:hover:bg-white/15 transition-colors"
+                >
+                  <Clock className="w-4 h-4" />
+                  Kurztest (10 Fragen · {EXAM_MINUTES} Min.)
+                </motion.button>
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => startTest('ueben', 10, EXAM_MINUTES)}
+                  className="inline-flex items-center gap-2 rounded-full px-5 py-3 text-sm font-semibold glass-subtle text-slate-800 dark:text-slate-200 hover:bg-slate-900/10 dark:hover:bg-white/15 transition-colors"
                 >
                   Ohne Zeitdruck üben
                 </motion.button>
@@ -391,30 +412,41 @@ export function ExamStudioView({
 
           {!examAttempt && finishedGrade && (
             <section className="space-y-5">
-              <div className="glass-panel rounded-3xl p-6 sm:p-7 flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <p className="text-xs font-medium text-sky-700 dark:text-sky-400">
-                    Auswertung
-                  </p>
-                  <h2 className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                    {finishedGrade.score} von {finishedGrade.total} richtig
-                  </h2>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-                    {finishedGrade.open.length > 0
-                      ? `${finishedGrade.open.length} Frage(n) blieben offen (unbeantwortet). `
-                      : ''}
-                    Alle falschen Fragen sind automatisch in deiner Fehlerwiederholung vermerkt.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onResetFinished}
-                  className="inline-flex items-center gap-1.5 rounded-2xl px-4 py-2.5 text-xs font-semibold bg-sky-500 text-white hover:bg-sky-600 shadow-sm"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Neuen Durchlauf starten
-                </button>
-              </div>
+              {(() => {
+                const pct = Math.round((finishedGrade.score / Math.max(1, finishedGrade.total)) * 100);
+                const grade = getIhkGrade(pct);
+                return (
+                  <div className="glass-panel rounded-3xl p-6 sm:p-7 flex flex-wrap items-center justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium text-sky-600 dark:text-sky-400">
+                        Auswertung · IHK-Notenschlüssel
+                      </p>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <h2 className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
+                          {finishedGrade.score} von {finishedGrade.total} richtig ({pct} %)
+                        </h2>
+                        <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold border ${grade.color}`}>
+                          Note {grade.note} · {grade.label}
+                        </span>
+                      </div>
+                      <p className="text-sm text-slate-600 dark:text-slate-300">
+                        {finishedGrade.open.length > 0
+                          ? `${finishedGrade.open.length} Frage(n) blieben offen. `
+                          : ''}
+                        Falsche Antworten sind in deiner Fehlerwiederholung vorgemerkt.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onResetFinished}
+                      className="inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-semibold bg-[#0071e3] text-white hover:bg-[#0077ed] shadow-xs"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Neuen Durchlauf starten
+                    </button>
+                  </div>
+                );
+              })()}
 
               <div className="space-y-3">
                 {finishedGrade.details.map((d, idx) => (
@@ -447,15 +479,21 @@ export function ExamStudioView({
                       <strong>Richtige Antwort:</strong> {d.choices[d.correct]}
                     </p>
                     <p className="text-xs text-slate-600 dark:text-slate-400">{d.feedback}</p>
-                    {d.status !== 'richtig' && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate(`#/lektion/${d.id}`)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline pt-1"
-                      >
-                        Lektion „{d.title}“ gezielt wiederholen <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    {d.status !== 'richtig' && (() => {
+                      const targetLessonId = LESSON_BY_ID.has(d.id)
+                        ? d.id
+                        : lessonForErrorType(d.errorType);
+                      if (!targetLessonId) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(`#/lektion/${targetLessonId}`)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline pt-1"
+                        >
+                          Lektion „{LESSON_BY_ID.get(targetLessonId)?.title ?? d.title}“ gezielt wiederholen <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      );
+                    })()}
                   </div>
                 ))}
               </div>
