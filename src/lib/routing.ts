@@ -6,7 +6,7 @@ export type RouteView =
   | { view: 'lab'; id: string }
   | { view: 'exam'; tab: ExamStudioTab; caseId: string | null }
   | { view: 'python'; id: string | null }
-  | { view: 'wissen'; tab: 'formeln' | 'glossar'; query: string }
+  | { view: 'wissen'; tab: 'formeln' | 'glossar'; query: string; stage: 'alle' | 'dqr5' | 'dqr6' }
   | { view: 'not-found'; path: string };
 
 export interface RouteCatalog {
@@ -66,7 +66,9 @@ export function parseHash(rawHash: string, catalog: RouteCatalog): RouteView {
   }
   if (segs[0] === 'wissen' || segs[0] === 'formeln' || segs[0] === 'glossar') {
     const tab = segs[0] === 'glossar' || params.get('tab') === 'glossar' ? 'glossar' : 'formeln';
-    return { view: 'wissen', tab, query: params.get('q') ?? '' };
+    const rawStage = params.get('stage');
+    const stage = rawStage === 'dqr5' || rawStage === 'dqr6' ? rawStage : 'alle';
+    return { view: 'wissen', tab, query: params.get('q') ?? '', stage };
   }
   return { view: 'not-found', path: clean };
 }

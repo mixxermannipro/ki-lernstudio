@@ -1,25 +1,45 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight, Search } from 'lucide-react';
 import { ALL_FORMULAS, ALL_GLOSSARY } from '../data/referenceAndExam';
 import { STAGE_SHORT } from '../data/catalog';
 import { normalizeGerman } from '../lib/search';
+import { wissenHash } from '../lib/routing';
 import type { DqrStage } from '../types/learning';
 
 interface KnowledgeViewProps {
   initialTab?: 'formeln' | 'glossar';
   initialQuery?: string;
+  initialStage?: 'alle' | DqrStage;
   onNavigate: (route: string) => void;
 }
 
 export function KnowledgeView({
   initialTab = 'formeln',
   initialQuery = '',
+  initialStage = 'alle',
   onNavigate,
 }: KnowledgeViewProps) {
   const [tab, setTab] = useState<'formeln' | 'glossar'>(initialTab);
-  const [stage, setStage] = useState<'alle' | DqrStage>('alle');
+  const [stage, setStage] = useState<'alle' | DqrStage>(initialStage);
   const [filter, setFilter] = useState(initialQuery);
+  const firstSync = useRef(true);
+
+  // Keep the URL in sync (debounced for typing) so Back/Forward restores the selection.
+  useEffect(() => {
+    if (firstSync.current) {
+      firstSync.current = false;
+      return;
+    }
+    const t = window.setTimeout(() => onNavigate(wissenHash(tab, filter, stage)), 350);
+    return () => window.clearTimeout(t);
+  }, [tab, stage, filter, onNavigate]);
+
+  useEffect(() => {
+    setTab(initialTab);
+    setStage(initialStage);
+    setFilter(initialQuery);
+  }, [initialTab, initialStage, initialQuery]);
 
   const normFilter = normalizeGerman(filter);
 
@@ -122,6 +142,16 @@ export function KnowledgeView({
         />
       </div>
 
+      {tab === 'formeln' && visibleFormulas.length === 0 && (
+        <p role="status" className="text-sm text-slate-600 dark:text-slate-300 glass-panel rounded-2xl p-4">
+          Keine Formel passt zu „{filter}“{stage !== 'alle' ? ` für ${STAGE_SHORT[stage]}` : ''}. Prüfe die Schreibweise oder entferne den Filter – die Suche versteht z. B. „Sigmoid“ und „z-Score“.
+        </p>
+      )}
+      {tab === 'glossar' && visibleGlossary.length === 0 && (
+        <p role="status" className="text-sm text-slate-600 dark:text-slate-300 glass-panel rounded-2xl p-4">
+          Kein Begriff passt zu „{filter}“{stage !== 'alle' ? ` für ${STAGE_SHORT[stage]}` : ''}. Prüfe die Schreibweise oder entferne den Filter.
+        </p>
+      )}
       {tab === 'formeln' ? (
         <div className="grid gap-4 md:grid-cols-2">
           {visibleFormulas.map((f) => (

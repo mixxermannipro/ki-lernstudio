@@ -1,4 +1,4 @@
-# Kompetenzlandkarte (Stand 2026-12-20)
+# Kompetenzlandkarte (Stand 2026-12-21)
 
 Datenmodell: `src/data/competenceMatrix.ts` (`COMPETENCE_MATRIX`, `EXAM_FORMATS`).
 DQR ist ein Qualifikationsrahmen, kein Lehrplan: Profil, Handlungsbereich,
@@ -20,14 +20,18 @@ Keine Aussagen zu Terminen, Hilfsmitteln, Notenschlüsseln oder Punktegewichten
 ohne Primärquelle. Der 12-Minuten-Kurztest ist ein selbst erstellter
 Schnelltest, keine Formatnachbildung.
 
-## Ehrliche Lücken (Stand 2026-12-20)
+## Ehrliche Lücken (Stand 2026-12-21)
 
-- ZQ Modul B (Chancen/Ethik): kein eigenes Lernobjekt — `offen`.
-- DQR 5 §§ 6–7 (Recht/Ökonomie) und DQR 6 §§ 5/8 (Projekt/Führung):
-  nur angerissen — `offen`/`ergaenzend`. Neue Aufgaben dafür sind der
-  nächste inhaltliche Schritt, nicht durch Umtaggen von Lektionen zu fälschen.
+- ZQ Modul B (Chancen/Ethik), DQR 5 §§ 6–7 (Recht/Ökonomie) und
+  DQR 6 §§ 5/8 (Projekt/Führung) haben je einen eigenen Einstiegsfall mit
+  Rechnung und Begründungsrubrik (`zq-b-chancen-ethik`,
+  `dqr5-recht-oekonomie`, `dqr6-transfer-budget`) — Status `ergaenzend`:
+  Einstieg, keine Vertiefung und kein Ersatz für Kursstoff.
 - SQL/relationale Daten und Datenqualität sind nur über `statistik-grundlagen`
   und `csv-preprocessing` kursbezogen belegt.
+- Die Kompetenzlandkarte zeigt im Prüfungsstudio (Tab „IHK §§ 4–9“)
+  Lernziel, Belege und Aufgabenbezug je Profil; Freitext wird nicht
+  automatisch bewertet.
 
 ## Pflege
 

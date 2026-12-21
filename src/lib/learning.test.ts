@@ -646,7 +646,8 @@ test('Routing: unknown IDs become not-found, valid old links keep working', () =
   assert.deepEqual(parseHash('#/fall/rag-kundenservice-dqr6', ROUTE_CATALOG), { view: 'exam', tab: 'faelle', caseId: 'rag-kundenservice-dqr6' });
   assert.deepEqual(parseHash('#/pruefung?tab=ihk', ROUTE_CATALOG), { view: 'exam', tab: 'ihk', caseId: null });
   assert.deepEqual(parseHash('#/python/erste-zeile', ROUTE_CATALOG), { view: 'python', id: 'erste-zeile' });
-  assert.deepEqual(parseHash(wissenHash('formeln', 'sigmoid'), ROUTE_CATALOG), { view: 'wissen', tab: 'formeln', query: 'sigmoid' });
+  assert.deepEqual(parseHash(wissenHash('formeln', 'sigmoid'), ROUTE_CATALOG), { view: 'wissen', tab: 'formeln', query: 'sigmoid', stage: 'alle' });
+  assert.deepEqual(parseHash(wissenHash('glossar', 'PCA', 'dqr5'), ROUTE_CATALOG), { view: 'wissen', tab: 'glossar', query: 'PCA', stage: 'dqr5' });
   assert.deepEqual(parseHash('', ROUTE_CATALOG), { view: 'home' });
 });
 

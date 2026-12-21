@@ -20,7 +20,7 @@ führt von der Erklärung über eine Beispielrechnung zur eigenen Übung.
 - **Labore:** Interaktive Werkbänke für Metriken und Fehlerkosten, Gini,
   kNN und Skalierung, Boxplot und Batch Normalization, PCA/CNN/Zeitreihen,
   Attention, LoRA, RAG-Reranking und LangGraph.
-- **Prüfung:** Kurztest mit Timer oder Üben ohne Zeitdruck, 13 Betriebsfälle
+- **Prüfung:** Kurztest mit Timer oder Üben ohne Zeitdruck, 16 Betriebsfälle
   mit Rechenaufgaben und Begründungsaufgaben, IHK-Bereiche und Operatoren.
 - **Python:** Echte Python-Ausführung im Browser (Pyodide, WebAssembly) mit
   14 Übungen von Schleifen bis zum Trainingsbeispiel. Ohne Internet greift

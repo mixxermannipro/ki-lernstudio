@@ -4,7 +4,7 @@ import { CheckCircle2, HelpCircle, Play, RotateCcw } from 'lucide-react';
 import { PYTHON_EXAMPLES, ALL_PYTHON_EXERCISES } from '../data/referenceAndExam';
 import { LEVEL_LABELS, STAGE_SHORT } from '../data/catalog';
 import { runPython, type PythonRunResult } from '../lib/pythonSimulator';
-import { runPythonReal } from '../lib/pyodideRunner';
+import { resetPyodideRuntime, runPythonReal } from '../lib/pyodideRunner';
 import { gradePythonExercise, type PythonCaseResult } from '../lib/pythonGrading';
 
 interface PythonLabViewProps {
@@ -290,7 +290,7 @@ export function PythonLabView({
             </label>
             <div className="flex items-center gap-2">
               {running && (
-                <button type="button" onClick={() => { runIdRef.current++; setRunning(false); }}
+                <button type="button" onClick={() => { runIdRef.current++; resetPyodideRuntime(); setPyodideStatus('idle'); setRunning(false); }}
                   className="inline-flex items-center rounded-xl px-3.5 py-1.5 text-xs font-semibold bg-rose-500/15 text-rose-700 dark:text-rose-300">
                   Abbrechen
                 </button>

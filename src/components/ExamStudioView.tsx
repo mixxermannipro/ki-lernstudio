@@ -22,11 +22,12 @@ import {
   IHK_PAGE_URL,
   IHK_PDF_URL,
 } from '../data/referenceAndExam';
-import { EXAM_FORMATS } from '../data/competenceMatrix';
+import { COMPETENCE_MATRIX, EXAM_FORMATS } from '../data/competenceMatrix';
 import {
   activeMistakes,
   ERROR_TYPE_META,
   evaluateNumericAnswer,
+  isSpacedReviewDue,
   lessonForErrorType,
   type CaseDraft,
   type NumericEvaluation,
@@ -502,8 +503,13 @@ export function ExamStudioView({
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         Letzter Hinweis: {m.lastWrongNote}
                       </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {isSpacedReviewDue(m, Date.now())
+                          ? 'Jetzt fällig: einmal gelöst reicht nicht als Beweis – übe erneut ohne Hilfestellung.'
+                          : 'Bereits einmal gelöst: Wiederholung nach Abstand (24 Stunden) – eine einmal gelöste Variante gilt nicht als dauerhafte Sicherheit.'}
+                      </p>
                     </div>
-                    {lesson && (
+                    {lesson ? (
                       <button
                         type="button"
                         onClick={() =>
@@ -513,6 +519,10 @@ export function ExamStudioView({
                       >
                         Mit neuer Zahlenvariante üben <ArrowRight className="w-3.5 h-3.5" />
                       </button>
+                    ) : (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Für diesen Fehlertyp ist noch keine Lektion verknüpft – bitte über die Suche nach dem Fehlertyp suchen.
+                      </p>
                     )}
                   </div>
                 );
@@ -652,6 +662,58 @@ export function ExamStudioView({
                 </p>
               </div>
             ))}
+          </section>
+
+          <section className="glass-panel rounded-3xl p-6 sm:p-7 space-y-4" aria-label="Kompetenzlandkarte">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900 dark:text-white">Kompetenzlandkarte: Was zählt als Beleg?</h2>
+              <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                Pro Profil: was du tun können sollst, welcher Beleg zählt und welche Aufgabe das trainiert.
+                Kein Klick-Prozentsatz – hier stehen konkrete Versuche, Lektionen und Fälle. „Angesehen“ ist kein Beleg.
+              </p>
+            </div>
+            <div className="space-y-3">
+              {(['zq', 'dqr5', 'dqr6'] as const).map((profile) => (
+                <div key={profile} className="space-y-2">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                    {profile === 'zq' ? 'Grundlagen / ZQ (Einstieg, intern DQR-4-Orientierung)' : profile === 'dqr5' ? 'DQR 5 · Berufsspezialist/in' : 'DQR 6 · Bachelor Professional'}
+                  </h3>
+                  <ul className="divide-y divide-slate-200/70 dark:divide-slate-800/80 border-t border-b border-slate-200/70 dark:border-slate-800/80">
+                    {COMPETENCE_MATRIX.filter((e) => e.profile === profile).map((e) => (
+                      <li key={e.id} className="py-3 space-y-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="text-sm font-medium text-slate-900 dark:text-white">{e.area}</span>
+                          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                            {e.coverage === 'belegt' ? 'amtlich belegt' : e.coverage === 'kursbezogen belegt' ? 'als Kursbezug belegt' : e.coverage === 'ergaenzend' ? 'ergänzend' : 'offen'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 dark:text-slate-300">{e.learningGoal}</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          Belege: {e.examForms.join(' · ')} · Quelle: {e.source}
+                        </p>
+                        {(e.lessonIds.length > 0 || (e.caseIds?.length ?? 0) > 0) && (
+                          <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                            {e.lessonIds.map((lid) => (
+                              <button key={lid} type="button" onClick={() => onNavigate(`#/lektion/${lid}`)} className="font-semibold text-sky-600 dark:text-sky-400 hover:underline min-h-[32px]">
+                                Lektion: {lid}
+                              </button>
+                            ))}
+                            {(e.caseIds ?? []).map((cid) => (
+                              <button key={cid} type="button" onClick={() => onNavigate(`#/fall/${cid}`)} className="font-semibold text-sky-600 dark:text-sky-400 hover:underline min-h-[32px]">
+                                Fall: {cid}
+                              </button>
+                            ))}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Freitext wird hier nicht automatisch bewertet: Begründungsfälle mit Rubrik und Selbstcheck findest du im Tab „Betriebsfälle“.
+            </p>
           </section>
         </div>
       )}
