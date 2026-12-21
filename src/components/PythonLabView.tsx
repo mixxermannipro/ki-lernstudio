@@ -3,8 +3,9 @@ import { motion } from 'motion/react';
 import { CheckCircle2, HelpCircle, Play, RotateCcw } from 'lucide-react';
 import { PYTHON_EXAMPLES, ALL_PYTHON_EXERCISES } from '../data/referenceAndExam';
 import { LEVEL_LABELS, STAGE_SHORT } from '../data/catalog';
-import { gradePythonOutput, runPython, type PythonRunResult } from '../lib/pythonSimulator';
+import { runPython, type PythonRunResult } from '../lib/pythonSimulator';
 import { runPythonReal } from '../lib/pyodideRunner';
+import { gradePythonExercise, type PythonCaseResult } from '../lib/pythonGrading';
 
 interface PythonLabViewProps {
   initialExerciseId?: string | null;
@@ -12,6 +13,7 @@ interface PythonLabViewProps {
   savedCode: Record<string, string>;
   onSaveCode: (exerciseId: string, code: string) => void;
   onMarkDone: (exerciseId: string) => void;
+  onNavigate?: (route: string) => void;
 }
 
 export function PythonLabView({
@@ -20,6 +22,7 @@ export function PythonLabView({
   savedCode,
   onSaveCode,
   onMarkDone,
+  onNavigate,
 }: PythonLabViewProps) {
   const [selectedId, setSelectedId] = useState<string>(
     initialExerciseId && ALL_PYTHON_EXERCISES.some((e) => e.id === initialExerciseId)
@@ -32,11 +35,13 @@ export function PythonLabView({
   const [code, setCode] = useState<string>(() => savedCode[exercise.id] ?? exercise.starter);
   const [result, setResult] = useState<PythonRunResult | null>(null);
   const [checkStatus, setCheckStatus] = useState<'idle' | 'pass' | 'fail'>('idle');
+  const [gradeCases, setGradeCases] = useState<PythonCaseResult[]>([]);
   const [showHint, setShowHint] = useState(false);
   const [engineUsed, setEngineUsed] = useState<'real' | 'simulator' | null>(null);
   const [running, setRunning] = useState(false);
   const [pyodideStatus, setPyodideStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
-  const [showExerciseList, setShowExerciseList] = useState(true);
+  // Collapsed by default: task, editor and feedback come before the catalog on mobile.
+  const [showExerciseList, setShowExerciseList] = useState(false);
   const runIdRef = useRef(0);
 
   useEffect(() => {
@@ -49,6 +54,7 @@ export function PythonLabView({
     setCode(savedCode[exercise.id] ?? exercise.starter);
     setResult(null);
     setCheckStatus('idle');
+    setGradeCases([]);
     setShowHint(false);
     setEngineUsed(null);
   }, [exercise.id, exercise.starter, savedCode]);
@@ -62,35 +68,47 @@ export function PythonLabView({
     if (running) return;
     const runId = ++runIdRef.current;
     setRunning(true);
-    let res: PythonRunResult;
-    try {
-      if (pyodideStatus !== 'unavailable') {
-        setPyodideStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
-        res = await runPythonReal(code);
+    // Engine selection: real Pyodide when reachable, simulator as fallback.
+    // Once the CDN fails, every case in this check uses the simulator.
+    let useReal = pyodideStatus !== 'unavailable';
+    if (useReal) setPyodideStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
+    const runner = async (source: string): Promise<PythonRunResult> => {
+      if (!useReal) return runPython(source);
+      try {
+        const res = await runPythonReal(source);
         setEngineUsed('real');
         setPyodideStatus('ready');
-      } else {
-        res = runPython(code);
+        return res;
+      } catch {
+        useReal = false;
+        setPyodideStatus('unavailable');
         setEngineUsed('simulator');
+        return runPython(source);
       }
-    } catch {
-      // No internet / CDN unreachable: fall back to the offline Mini-Python simulator.
-      setPyodideStatus('unavailable');
-      res = runPython(code);
-      setEngineUsed('simulator');
-    }
-    setRunning(false);
-    if (runId !== runIdRef.current) return; // Abgebrochen: Ergebnis verwerfen
-    setResult(res);
-    if (check) {
-      if (!res.error && gradePythonOutput(res.output, exercise.expected).pass) {
-        setCheckStatus('pass');
-        onMarkDone(exercise.id);
+    };
+    try {
+      if (check) {
+        // Prüfen runs the base case plus every changed-input control case:
+        // a hard-coded print of the expected constant fails the controls.
+        const graded = await gradePythonExercise(code, exercise, runner);
+        if (runId !== runIdRef.current) return; // Abgebrochen: Ergebnis verwerfen
+        setGradeCases(graded.cases);
+        setResult(graded.cases[0] ? { output: graded.cases[0].output, error: graded.cases[0].error ? { kind: 'PythonError', line: null, message: graded.cases[0].error } : null } : null);
+        if (graded.pass) {
+          setCheckStatus('pass');
+          onMarkDone(exercise.id);
+        } else {
+          setCheckStatus('fail');
+        }
       } else {
-        setCheckStatus('fail');
+        const res = await runner(code);
+        if (runId !== runIdRef.current) return; // Abgebrochen: Ergebnis verwerfen
+        setResult(res);
+        setCheckStatus('idle');
+        setGradeCases([]);
       }
-    } else {
-      setCheckStatus('idle');
+    } finally {
+      if (runId === runIdRef.current) setRunning(false);
     }
   };
 
@@ -180,7 +198,10 @@ export function PythonLabView({
               type="button"
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.985 }}
-              onClick={() => setSelectedId(ex.id)}
+              onClick={() => {
+                setSelectedId(ex.id);
+                onNavigate?.(`#/python/${ex.id}`);
+              }}
               className={`text-left rounded-2xl p-3.5 border transition-all ${
                 active
                   ? 'glass-panel border-sky-500/60 ring-1 ring-sky-500/25'
@@ -265,7 +286,7 @@ export function PythonLabView({
         <section className="lg:col-span-7 glass-panel rounded-3xl p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="python-editor" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Code-Editor (Tab = 4 Leerzeichen · ⌘/Ctrl + Enter = Prüfen)
+              Code-Editor (Tab = 4 Leerzeichen · Escape verlässt den Editor · ⌘/Ctrl + Enter = Prüfen)
             </label>
             <div className="flex items-center gap-2">
               {running && (
@@ -349,9 +370,22 @@ export function PythonLabView({
               }`}
             >
               {checkStatus === 'pass'
-                ? 'Stark! Die Ausgabe enthält die geforderten Werte (numerisch geprüft) und ist als gelöst gespeichert.'
+                ? `Stark! Alle ${gradeCases.length} Kontrollen bestanden – die Berechnung wurde mit geänderten Eingaben nachgeprüft und ist als gelöst gespeichert.`
                 : `Noch nicht ganz: Erwartet wurde u. a. „${exercise.expected.join(' / ')}“ in der Ausgabe.`}
             </motion.div>
+          )}
+
+          {gradeCases.length > 1 && (
+            <ul className="space-y-1.5 text-xs" aria-label="Kontrollfälle">
+              {gradeCases.map((c) => (
+                <li key={c.label} className="flex items-center gap-2 rounded-xl px-3 py-2 border border-slate-200/70 dark:border-slate-700/70">
+                  <span aria-hidden="true">{c.pass ? '✓' : '✗'}</span>
+                  <span className="flex-1">{c.label}</span>
+                  <span className="font-medium">{c.pass ? 'bestanden' : 'nicht bestanden'}</span>
+                  {c.error && <span className="text-rose-600 dark:text-rose-300">{c.error}</span>}
+                </li>
+              ))}
+            </ul>
           )}
         </section>
       </div>

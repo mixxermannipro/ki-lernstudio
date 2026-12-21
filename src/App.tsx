@@ -12,10 +12,13 @@ import {
   Sun,
 } from 'lucide-react';
 import {
-  ALL_LESSONS,
+  LAB_BY_ID,
   LESSON_BY_ID,
   VALID_LESSON_IDS,
 } from './data/catalog';
+import { ALL_EXAM_CASES, ALL_PYTHON_EXERCISES } from './data/referenceAndExam';
+import { parseHash, type RouteView } from './lib/routing';
+import { createBackup, previewBackup, parseBackup, type BackupPreview } from './lib/backup';
 import {
   loadPersistedState,
   recordMistake,
@@ -39,7 +42,6 @@ import type {
 } from './types/learning';
 import { HomeView } from './components/HomeView';
 import { LessonView } from './components/LessonView';
-import type { ExamStudioTab } from './components/ExamStudioView';
 const LabsView = lazy(() => import('./components/labs/LabsView').then((m) => ({ default: m.LabsView })));
 const ExamStudioView = lazy(() => import('./components/ExamStudioView').then((m) => ({ default: m.ExamStudioView })));
 const PythonLabView = lazy(() => import('./components/PythonLabView').then((m) => ({ default: m.PythonLabView })));
@@ -47,52 +49,12 @@ const KnowledgeView = lazy(() => import('./components/KnowledgeView').then((m) =
 import { SmartSearchModal } from './components/SmartSearchModal';
 import { LiquidNavDock } from './components/LiquidNavDock';
 
-type RouteView =
-  | { view: 'home' }
-  | { view: 'lesson'; id: string; variant: number }
-  | { view: 'lab'; id: string }
-  | { view: 'exam'; tab: ExamStudioTab; caseId: string | null }
-  | { view: 'python'; id: string | null }
-  | { view: 'wissen'; tab: 'formeln' | 'glossar'; query: string }
-  | { view: 'not-found'; path: string };
-
-function parseHash(rawHash: string): RouteView {
-  const clean = (rawHash || '#/').replace(/^#/, '');
-  const [pathPart, queryPart = ''] = clean.split('?');
-  const params = new URLSearchParams(queryPart);
-  const segs = pathPart.split('/').filter(Boolean);
-
-  if (segs.length === 0) return { view: 'home' };
-  if (segs[0] === 'lektion' && segs[1]) {
-    const variant = Number(params.get('v') ?? '0');
-    return {
-      view: 'lesson',
-      id: segs[1],
-      variant: Number.isFinite(variant) ? variant : 0,
-    };
-  }
-  if (segs[0] === 'labor') {
-    return { view: 'lab', id: segs[1] || 'metrik-kosten' };
-  }
-  if (segs[0] === 'pruefung') {
-    const rawTab = params.get('tab');
-    const tab: ExamStudioTab =
-      rawTab === 'fehler' || rawTab === 'faelle' || rawTab === 'ihk' ? rawTab : 'kurztest';
-    return { view: 'exam', tab, caseId: null };
-  }
-  if (segs[0] === 'fall' && segs[1]) {
-    return { view: 'exam', tab: 'faelle', caseId: segs[1] };
-  }
-  if (segs[0] === 'python') {
-    return { view: 'python', id: segs[1] || null };
-  }
-  if (segs[0] === 'wissen' || segs[0] === 'formeln' || segs[0] === 'glossar') {
-    const tab = segs[0] === 'glossar' || params.get('tab') === 'glossar' ? 'glossar' : 'formeln';
-    return { view: 'wissen', tab, query: params.get('q') ?? '' };
-  }
-  if (segs[0] === 'lektion' && !segs[1]) return { view: 'not-found', path: clean };
-  return { view: 'not-found', path: clean };
-}
+const ROUTE_CATALOG = {
+  lessonIds: VALID_LESSON_IDS,
+  labIds: new Set(LAB_BY_ID.keys()),
+  caseIds: new Set(ALL_EXAM_CASES.map((c) => c.id)),
+  pythonIds: new Set(ALL_PYTHON_EXERCISES.map((e) => e.id)),
+};
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Lernpfad', route: '#/', Icon: BookOpen },
@@ -112,17 +74,61 @@ export default function App() {
     };
   });
 
-  const [route, setRoute] = useState<RouteView>(() => parseHash(window.location.hash));
+  const [route, setRoute] = useState<RouteView>(() => parseHash(window.location.hash, ROUTE_CATALOG));
+  const [saveStatus, setSaveStatus] = useState<'saved' | 'error'>('saved');
+  const [importPreview, setImportPreview] = useState<{ preview: BackupPreview; raw: unknown } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [dockScrubbing, setDockScrubbing] = useState(false);
   const [navFocusWithin, setNavFocusWithin] = useState(false);
   const [navVisible, setNavVisible] = useState(true);
   const scrollNavRef = useRef<ScrollNavState>(INITIAL_SCROLL_NAV_STATE);
   const navLockRef = useRef(false);
+  const importFileRef = useRef<HTMLInputElement>(null);
 
-  // Sync persisted state to localStorage (v2 key only; v1 keys remain untouched)
+  const handleExportBackup = () => {
+    const blob = new Blob([JSON.stringify(createBackup(state), null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ki-lernstudio-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (file: File) => {
+    setImportError(null);
+    setImportPreview(null);
+    try {
+      const raw = JSON.parse(await file.text());
+      const preview = previewBackup(raw, VALID_LESSON_IDS);
+      if (!preview) {
+        setImportError('Diese Datei ist kein gültiges KI-Lernstudio-Backup (Format oder Version unbekannt). Dein aktueller Stand wurde nicht verändert.');
+        return;
+      }
+      setImportPreview({ preview, raw });
+    } catch {
+      setImportError('Die Datei konnte nicht gelesen werden. Dein aktueller Stand wurde nicht verändert.');
+    }
+  };
+
+  const handleConfirmImport = () => {
+    if (!importPreview) return;
+    const restored = parseBackup(importPreview.raw, VALID_LESSON_IDS);
+    if (!restored) {
+      setImportError('Die Datei wurde beim Prüfen abgelehnt. Dein aktueller Stand wurde nicht verändert.');
+      setImportPreview(null);
+      return;
+    }
+    setState(restored);
+    setImportPreview(null);
+  };
+
+  // Sync persisted state to localStorage (v2 key only; v1 keys remain untouched).
+  // The return value drives an honest status: a refused write must be visible.
   useEffect(() => {
-    savePersistedState(state);
+    const ok = savePersistedState(state);
+    setSaveStatus((prev) => (prev === (ok ? 'saved' : 'error') ? prev : ok ? 'saved' : 'error'));
   }, [state]);
 
   // Apply light/dark/system theme class on <html>
@@ -142,7 +148,7 @@ export default function App() {
   // Hash routing listener
   useEffect(() => {
     const onHashChange = () => {
-      setRoute(parseHash(window.location.hash));
+      setRoute(parseHash(window.location.hash, ROUTE_CATALOG));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
     window.addEventListener('hashchange', onHashChange);
@@ -163,7 +169,7 @@ export default function App() {
 
   const navigate = useCallback((targetHash: string) => {
     if (window.location.hash === targetHash) {
-      setRoute(parseHash(targetHash));
+      setRoute(parseHash(targetHash, ROUTE_CATALOG));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
       window.location.hash = targetHash;
@@ -182,6 +188,12 @@ export default function App() {
       setState((prev) =>
         prev.lastLessonId === route.id ? prev : { ...prev, lastLessonId: route.id }
       );
+    }
+    if (route.view === 'exam' && route.caseId) {
+      setState((prev) => (prev.lastCaseId === route.caseId ? prev : { ...prev, lastCaseId: route.caseId }));
+    }
+    if (route.view === 'python' && route.id) {
+      setState((prev) => (prev.lastPythonId === route.id ? prev : { ...prev, lastPythonId: route.id }));
     }
   }, [route]);
 
@@ -308,9 +320,7 @@ export default function App() {
     route.view === 'lesson' ? 'home' : route.view;
 
   const activeLesson =
-    route.view === 'lesson'
-      ? LESSON_BY_ID.get(route.id) ?? ALL_LESSONS[0]
-      : null;
+    route.view === 'lesson' ? (LESSON_BY_ID.get(route.id) ?? null) : null;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -428,6 +438,9 @@ export default function App() {
                   }
                   onNavigate={navigate}
                   onOpenSearch={() => setSearchOpen(true)}
+                  lastCaseId={state.lastCaseId}
+                  lastPythonId={state.lastPythonId}
+                  saveStatus={saveStatus}
                 />
               )}
 
@@ -476,6 +489,7 @@ export default function App() {
                   savedCode={state.pythonCode}
                   onSaveCode={handleSavePythonCode}
                   onMarkDone={handleMarkPythonDone}
+                  onNavigate={navigate}
                 />
               )}
 
@@ -504,6 +518,45 @@ export default function App() {
             </motion.div>
           </AnimatePresence>
         </main>
+
+        {saveStatus === 'error' && (
+          <p role="alert" className="max-w-5xl mx-auto px-4 sm:px-6 pt-4 text-sm font-medium text-rose-700 dark:text-rose-300">
+            Dein Fortschritt konnte im Browser gerade nicht gespeichert werden (Speicher voll oder gesperrt). Änderungen sind nur in dieser Sitzung sichtbar.
+          </p>
+        )}
+
+        <section aria-label="Sicherung" className="max-w-5xl mx-auto px-4 sm:px-6 pb-6">
+          <div className="rounded-2xl border border-slate-200/70 dark:border-slate-700/70 p-4 flex flex-wrap items-center gap-3">
+            <div className="min-w-56 flex-1">
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">Dein Stand sichern</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Fortschritt bleibt lokal in diesem Browser. Export und Import sind freiwillig – es gibt kein Konto und keinen Geräteabgleich.
+              </p>
+            </div>
+            <button type="button" onClick={handleExportBackup} className="min-h-[44px] rounded-xl px-4 py-2 text-sm font-medium bg-slate-900/5 dark:bg-white/10 text-slate-700 dark:text-slate-200">
+              Stand exportieren
+            </button>
+            <button type="button" onClick={() => importFileRef.current?.click()} className="min-h-[44px] rounded-xl px-4 py-2 text-sm font-medium bg-slate-900/5 dark:bg-white/10 text-slate-700 dark:text-slate-200">
+              Stand importieren …
+            </button>
+            <input ref={importFileRef} type="file" accept="application/json,.json" className="sr-only" aria-label="Backup-Datei wählen"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleImportFile(f); e.target.value = ''; }} />
+          </div>
+          {importError && <p role="alert" className="pt-3 text-sm font-medium text-rose-700 dark:text-rose-300">{importError}</p>}
+          {importPreview && (
+            <div className="mt-3 rounded-2xl border border-sky-500/40 bg-sky-500/5 p-4 space-y-3" role="dialog" aria-label="Backup-Vorschau">
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">Import prüfen – erst bestätigen, dann wird ersetzt</p>
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Exportiert am {new Date(importPreview.preview.exportedAt).toLocaleString('de-DE')} · {importPreview.preview.doneLessons} erledigte Lektionen · {importPreview.preview.mistakes} Fehler-Einträge · {importPreview.preview.caseDrafts} Fallentwürfe · {importPreview.preview.pythonDone} Python-Aufgaben · {importPreview.preview.pythonCodeEntries} gespeicherte Code-Einträge · {importPreview.preview.hasRunningExam ? 'laufender Kurztest vorhanden · ' : ''}{importPreview.preview.hasFinishedExam ? 'abgeschlossener Kurztest vorhanden' : ''}
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Beim Bestätigen wird der aktuelle lokale Stand durch die Datei ersetzt. Exportiere vorher, wenn du den aktuellen Stand behalten willst.</p>
+              <div className="flex gap-2">
+                <button type="button" onClick={handleConfirmImport} className="min-h-[44px] rounded-xl px-4 py-2 text-sm font-semibold bg-sky-500 text-white">Wiederherstellen</button>
+                <button type="button" onClick={() => setImportPreview(null)} className="min-h-[44px] rounded-xl px-4 py-2 text-sm font-medium bg-slate-900/5 dark:bg-white/10 text-slate-700 dark:text-slate-200">Abbrechen</button>
+              </div>
+            </div>
+          )}
+        </section>
 
         {/* Quiet Footer with Appearance Control */}
         <footer className="border-t border-slate-200/70 dark:border-slate-800/80 py-6 pb-24 md:pb-6">
