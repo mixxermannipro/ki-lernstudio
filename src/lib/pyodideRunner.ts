@@ -26,6 +26,13 @@ let pyodidePromise: Promise<PyodideInterface> | null = null;
 let stdoutBuffer: string[] = [];
 let stderrBuffer: string[] = [];
 
+/** Drops the cached runtime so the next run loads a fresh Pyodide (used after timeout/abort). */
+export function resetPyodideRuntime(): void {
+  pyodidePromise = null;
+  stdoutBuffer = [];
+  stderrBuffer = [];
+}
+
 function loadScriptOnce(src: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const existing = document.querySelector(`script[data-pyodide-src="${src}"]`);
@@ -106,9 +113,13 @@ export async function runPythonReal(
     await Promise.race([run, timeout]);
   } catch (error: unknown) {
     if (error instanceof Error && error.message === 'Timeout') {
+      // The background run cannot be interrupted mid-flight; reset the cached
+      // runtime so the next run starts from a clean interpreter instead of
+      // reusing a possibly wedged one.
+      resetPyodideRuntime();
       return {
         output: stdoutBuffer.join('\n'),
-        error: { kind: 'TimeoutError', line: null, message: 'Zeitlimit überschritten. Schleife endlos? Bitte den Code prüfen.' },
+        error: { kind: 'TimeoutError', line: null, message: 'Zeitlimit überschritten. Schleife endlos? Bitte den Code prüfen. Die Runtime wurde zurückgesetzt.' },
       };
     }
     const message = error instanceof Error ? error.message : String(error);

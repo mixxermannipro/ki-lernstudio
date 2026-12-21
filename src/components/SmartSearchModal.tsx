@@ -68,6 +68,8 @@ export function SmartSearchModal({
   const [kind, setKind] = useState<'alle' | SearchItemKind>('alle');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   const results = useMemo(
     () => searchDocuments(SEARCH_DOCUMENTS, query, { stage, level, kind }, 24),
@@ -76,8 +78,12 @@ export function SmartSearchModal({
 
   useEffect(() => {
     if (open) {
+      openerRef.current = document.activeElement as HTMLElement | null;
       setActiveIndex(0);
       window.setTimeout(() => inputRef.current?.focus(), 40);
+    } else if (openerRef.current) {
+      openerRef.current.focus();
+      openerRef.current = null;
     }
   }, [open]);
 
@@ -88,6 +94,28 @@ export function SmartSearchModal({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') {
+        // Focus trap: Tab / Shift+Tab never leave the open dialog.
+        const dialog = dialogRef.current;
+        if (!dialog) return;
+        const focusable = [...dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+        )].filter((el) => !el.closest('.sr-only'));
+        if (focusable.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
@@ -133,6 +161,7 @@ export function SmartSearchModal({
 
           {/* Glass Spotlight Card */}
           <motion.div
+            ref={dialogRef}
             initial={{ opacity: 0, scale: 0.94, y: -16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: -10 }}

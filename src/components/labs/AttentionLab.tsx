@@ -403,6 +403,7 @@ export function AttentionLab() {
                 step={0.01}
                 value={tokenProb}
                 onChange={(e) => setTokenProb(Number(e.target.value))}
+                aria-label="Wahrscheinlichkeit p des wahren Tokens"
                 className="w-full"
               />
             </div>

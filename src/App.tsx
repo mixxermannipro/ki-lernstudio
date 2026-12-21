@@ -511,6 +511,7 @@ export default function App() {
                 <KnowledgeView
                   initialTab={route.tab}
                   initialQuery={route.query}
+                  initialStage={route.stage}
                   onNavigate={navigate}
                 />
               )}
@@ -588,6 +589,74 @@ export default function App() {
                 </button>
               ))}
             </div>
+          </div>
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 mt-4 pt-4 border-t border-slate-200/60 dark:border-slate-800/60 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span className="font-medium text-slate-700 dark:text-slate-200">Deine Daten (nur in diesem Browser):</span>
+            <button
+              type="button"
+              onClick={() => {
+                const blob = new Blob([JSON.stringify(createBackup(state), null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'ki-lernstudio-sicherung.json';
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              className="rounded-xl px-3 py-2 min-h-[36px] glass-subtle font-medium text-slate-700 dark:text-slate-200"
+            >
+              Fortschritt exportieren
+            </button>
+            <label className="rounded-xl px-3 py-2 min-h-[36px] glass-subtle font-medium text-slate-700 dark:text-slate-200 cursor-pointer inline-flex items-center">
+              Sicherung importieren
+              <input
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  setImportError(null);
+                  try {
+                    const parsed = JSON.parse(await file.text());
+                    const preview = previewBackup(parsed, VALID_LESSON_IDS);
+                    if (!preview) {
+                      setImportError('Diese Datei ist keine gültige KI-Lernstudio-Sicherung. Es wurde nichts geändert.');
+                      setImportPreview(null);
+                    } else {
+                      setImportPreview({ preview, raw: parsed });
+                    }
+                  } catch {
+                    setImportError('Die Datei konnte nicht gelesen werden. Es wurde nichts geändert.');
+                    setImportPreview(null);
+                  }
+                }}
+              />
+            </label>
+            {importError && <span role="alert" className="text-rose-700 dark:text-rose-300 font-medium">{importError}</span>}
+            {importPreview && (
+              <span className="flex flex-wrap items-center gap-2 rounded-xl bg-sky-500/10 border border-sky-500/30 px-3 py-2 text-slate-700 dark:text-slate-200">
+                <span>
+                  Vorschau: {importPreview.preview.doneLessons} erledigte Lektionen, {importPreview.preview.mistakes} Fehler, {importPreview.preview.caseDrafts} Fallentwürfe, {importPreview.preview.pythonDone} Python-Aufgaben
+                  {importPreview.preview.hasRunningExam ? ', laufende Prüfung' : ''}. Übernehmen ersetzt den aktuellen Stand.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const imported = parseBackup(importPreview.raw, VALID_LESSON_IDS);
+                    if (imported) setState(imported);
+                    setImportPreview(null);
+                  }}
+                  className="rounded-xl px-3 py-1.5 min-h-[36px] bg-sky-500 text-white font-semibold"
+                >
+                  Übernehmen
+                </button>
+                <button type="button" onClick={() => setImportPreview(null)} className="rounded-xl px-3 py-1.5 min-h-[36px] glass-subtle font-medium">
+                  Abbrechen
+                </button>
+              </span>
+            )}
           </div>
         </footer>
 
