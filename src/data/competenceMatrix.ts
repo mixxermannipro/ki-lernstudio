@@ -16,6 +16,7 @@ export interface CompetenceEntry {
   source: string;
   prerequisites: string[];
   lessonIds: string[];
+  caseIds?: string[];
   examForms: string[];
   coverage: CoverageStatus;
   lastReview: string;
@@ -69,8 +70,8 @@ export const COMPETENCE_MATRIX: CompetenceEntry[] = [
     profile: 'zq', area: 'Modul B: Chancen, Herausforderungen und Ethik',
     learningGoal: 'Chancen und Risiken eines KI-Einsatzes mit Beispiel belegen und abwägen',
     source: 'ZQ-Rechtsvorschrift § 3 Abs. 3',
-    prerequisites: ['zq-a-grundbegriffe'], lessonIds: [],
-    examForms: ['schriftlich 60 Min. (Modul B)'], coverage: 'offen', lastReview: '2026-12-20',
+    prerequisites: ['zq-a-grundbegriffe'], lessonIds: [], caseIds: ['zq-b-chancen-ethik'],
+    examForms: ['schriftlich 60 Min. (Modul B)'], coverage: 'ergaenzend', lastReview: '2026-12-21',
   },
   {
     id: 'zq-c-daten',
@@ -109,8 +110,8 @@ export const COMPETENCE_MATRIX: CompetenceEntry[] = [
     profile: 'dqr5', area: '§§ 6–7 Recht und Ökonomie',
     learningGoal: 'Rechtliche und wirtschaftliche Abwägungen in einem Fall nennen und gewichten',
     source: 'Rechtsvorschrift DQR 5, §§ 6–7',
-    prerequisites: [], lessonIds: [],
-    examForms: ['KI-Vertiefung'], coverage: 'offen', lastReview: '2026-12-20',
+    prerequisites: [], lessonIds: [], caseIds: ['dqr5-recht-oekonomie'],
+    examForms: ['KI-Vertiefung'], coverage: 'ergaenzend', lastReview: '2026-12-21',
   },
   {
     id: 'dqr5-projekt',
@@ -133,8 +134,8 @@ export const COMPETENCE_MATRIX: CompetenceEntry[] = [
     profile: 'dqr6', area: '§§ 5, 8 Projekte und Führung',
     learningGoal: 'Mehrstufigen Transfer mit Rollen, Budget, Pilot und Kommunikation planen und verteidigen',
     source: 'Rechtsvorschrift DQR 6, §§ 5, 8',
-    prerequisites: ['dqr5-projekt'], lessonIds: [],
-    examForms: ['Situationsklausur 240 Min.', 'Transferarbeit/Präsentation'], coverage: 'offen', lastReview: '2026-12-20',
+    prerequisites: ['dqr5-projekt'], lessonIds: [], caseIds: ['dqr6-transfer-budget'],
+    examForms: ['Situationsklausur 240 Min.', 'Transferarbeit/Präsentation'], coverage: 'ergaenzend', lastReview: '2026-12-21',
   },
   {
     id: 'dqr6-transformer',

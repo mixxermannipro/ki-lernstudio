@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
@@ -27,6 +27,7 @@ import {
   activeMistakes,
   ERROR_TYPE_META,
   evaluateNumericAnswer,
+  lessonForErrorType,
   type CaseDraft,
   type NumericEvaluation,
 } from '../lib/adaptive';
@@ -216,7 +217,10 @@ export function ExamStudioView({
               type="button"
               role="tab"
               aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                setTab(t.id);
+                onNavigate(t.id === 'kurztest' ? '#/pruefung' : `#/pruefung?tab=${t.id}`);
+              }}
               className={`relative px-3.5 py-1.5 text-xs font-medium rounded-xl transition-colors ${
                 tab === t.id
                   ? 'text-slate-900 dark:text-white'
@@ -530,7 +534,10 @@ export function ExamStudioView({
                   type="button"
                   whileHover={{ y: -2 }}
                   whileTap={{ scale: 0.985 }}
-                  onClick={() => setSelectedCaseId(c.id)}
+                  onClick={() => {
+                    setSelectedCaseId(c.id);
+                    onNavigate(`#/fall/${c.id}`);
+                  }}
                   className={`text-left rounded-2xl p-4 border transition-all ${
                     active
                       ? 'glass-panel border-sky-500/60 ring-1 ring-sky-500/25'
@@ -684,39 +691,31 @@ function CaseWorkbench({
   const [showSolutionIdx, setShowSolutionIdx] = useState<Record<number, boolean>>(initialDraft ? { ...initialDraft.showSolutionIdx } : {});
   const [draftSavedAt, setDraftSavedAt] = useState<number | null>(initialDraft?.updatedAt ?? null);
 
+  // Save debounced, but flush synchronously on unmount / case switch so a
+  // fast Wechsel never loses the latest keystrokes.
+  const draftRef = useRef({ inputs, notes, checkedRubric, showSolutionIdx });
+  draftRef.current = { inputs, notes, checkedRubric, showSolutionIdx };
+  const pendingRef = useRef(false);
   useEffect(() => {
     if (!onSaveDraft) return;
+    pendingRef.current = true;
     const t = window.setTimeout(() => {
-      onSaveDraft(examCase.id, { inputs, notes, checkedRubric, showSolutionIdx, updatedAt: Date.now() });
+      onSaveDraft(examCase.id, { ...draftRef.current, updatedAt: Date.now() });
+      pendingRef.current = false;
       setDraftSavedAt(Date.now());
     }, 300);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      if (pendingRef.current && onSaveDraft) {
+        onSaveDraft(examCase.id, { ...draftRef.current, updatedAt: Date.now() });
+        pendingRef.current = false;
+      }
+    };
   }, [inputs, notes, checkedRubric, showSolutionIdx, examCase.id, onSaveDraft]);
 
   const resolveLessonForError = (errorType: ErrorTypeId): string => {
-    switch (errorType) {
-      case 'bi-cross-encoder':
-        return 'bi-cross-encoder-rag';
-      case 'cross-entropy-loss':
-      case 'attention-maske':
-        return 'transformer-vit';
-      case 'lora-parameter':
-        return 'lora-anpassung';
-      case 'kosinus-norm':
-        return 'word2vec-embeddings';
-      case 'batch-norm':
-        return 'batch-normalization';
-      case 'boxplot-iqr':
-        return 'boxplot-ausreisser';
-      case 'cnn-dimension':
-        return 'pytorch-cnn-transfer';
-      case 'regression-residuum':
-        return 'regression-interaktion';
-      case 'pca-varianz':
-        return 'clustering-pca';
-      default:
-        return examCase.stage === 'dqr6' ? 'rag-llm-evaluation' : 'metriken-fehlerkosten';
-    }
+    // Single source of truth: every ERROR_LESSON_MAP target is a real lesson id (tested).
+    return lessonForErrorType(errorType) ?? (examCase.stage === 'dqr6' ? 'rag-llm-evaluation' : 'metriken-fehlerkosten');
   };
 
   const checkTask = (idx: number) => {

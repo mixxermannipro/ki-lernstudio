@@ -181,6 +181,13 @@ export interface GlossaryItem {
   sourceId?: string;
 }
 
+/** Extra check case: starter variables are replaced, then the code must still produce `expected`. */
+export interface PythonCheckCase {
+  label: string;
+  assignments: Record<string, string | number>;
+  expected: string[];
+}
+
 export interface PythonExercise {
   id: string;
   title: string;
@@ -194,6 +201,8 @@ export interface PythonExercise {
   solution: string;
   hint: string;
   expected: string[];
+  /** When present, "Prüfen" also runs these changed-input cases, so a fixed print() cannot pass. */
+  testCases?: PythonCheckCase[];
   lessonId?: string;
 }
 

@@ -16,7 +16,7 @@ import {
   SOURCE_KIND_LABELS,
   STAGE_SHORT,
 } from '../data/catalog';
-import { IHK_AREAS } from '../data/referenceAndExam';
+import { ALL_EXAM_CASES, ALL_PYTHON_EXERCISES, IHK_AREAS } from '../data/referenceAndExam';
 import { activeMistakes, ERROR_TYPE_META } from '../lib/adaptive';
 import type { DifficultyLevel, DqrStage, MistakeRecord } from '../types/learning';
 
@@ -25,6 +25,9 @@ interface HomeViewProps {
   level: 'alle' | DifficultyLevel;
   doneLessons: string[];
   lastLessonId: string | null;
+  lastCaseId?: string | null;
+  lastPythonId?: string | null;
+  saveStatus?: 'saved' | 'error';
   mistakes: MistakeRecord[];
   migratedLegacyCount: number;
   onStageChange: (stage: 'alle' | DqrStage) => void;
@@ -38,6 +41,9 @@ export function HomeView({
   level,
   doneLessons,
   lastLessonId,
+  lastCaseId = null,
+  lastPythonId = null,
+  saveStatus = 'saved',
   mistakes,
   migratedLegacyCount,
   onStageChange,
@@ -74,14 +80,45 @@ export function HomeView({
 
   const featuredLabs = LAB_CATALOG.filter((l) => l.featured);
 
+  const resumeItems = [
+    ...(lastCaseId && ALL_EXAM_CASES.some((c) => c.id === lastCaseId)
+      ? [{ route: `#/fall/${lastCaseId}`, label: 'Fall fortsetzen', title: ALL_EXAM_CASES.find((c) => c.id === lastCaseId)!.title }]
+      : []),
+    ...(lastPythonId && ALL_PYTHON_EXERCISES.some((e) => e.id === lastPythonId)
+      ? [{ route: `#/python/${lastPythonId}`, label: 'Python-Aufgabe fortsetzen', title: ALL_PYTHON_EXERCISES.find((e) => e.id === lastPythonId)!.title }]
+      : []),
+    ...(lastLessonId && ALL_LESSONS.some((l) => l.id === lastLessonId)
+      ? [{ route: `#/lektion/${lastLessonId}`, label: 'Lektion fortsetzen', title: ALL_LESSONS.find((l) => l.id === lastLessonId)!.title }]
+      : []),
+  ];
+
   return (
     <div className="space-y-10">
+      {resumeItems.length > 0 && (
+        <section aria-label="Weiterlernen" className="space-y-3">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">Weiter geht&apos;s</h2>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {resumeItems.map((item) => (
+              <button key={item.route} type="button" onClick={() => onNavigate(item.route)}
+                className="text-left rounded-2xl p-4 border border-sky-500/40 bg-sky-500/5 dark:bg-sky-500/10 min-h-[44px]">
+                <span className="block text-xs font-semibold text-sky-700 dark:text-sky-300">{item.label}</span>
+                <span className="block text-sm font-semibold text-slate-900 dark:text-white mt-1 leading-snug">{item.title}</span>
+              </button>
+            ))}
+          </div>
+          {saveStatus === 'error' && (
+            <p role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">
+              Der letzte Stand konnte im Browser nicht gespeichert werden – Änderungen bleiben nur in dieser Sitzung.
+            </p>
+          )}
+        </section>
+      )}
       <section aria-label="Lernpfad wählen" className="space-y-3">
         <h2 className="text-lg font-bold text-slate-900 dark:text-white">Wohin willst du?</h2>
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            { title: 'Ich lerne Grundlagen', sub: 'ZQ A–D: Begriffe, Daten, erste ML-Ideen · Einstieg', route: '#/lektion/landkarte', cta: 'Grundlagen starten' },
-            { title: 'Ich trainiere für DQR 5', sub: 'Berufsspezialist/in: Metriken, Fehlerkosten, Modelle im Betrieb', route: '#/lektion/metriken-fehlerkosten', cta: 'DQR 5 starten' },
+            { title: 'Ich lerne Grundlagen', sub: 'Einstieg: Lernarten, Daten prüfen, erste Rechnung – ZQ A–D nur als Orientierung, kein amtlicher ZQ-Weg', route: '#/lektion/landkarte', cta: 'Grundlagen starten' },
+            { title: 'Ich trainiere für DQR 5', sub: 'Berufsspezialist/in: erst Daten & Lernarten, dann Metriken, Fehlerkosten, Modelle im Betrieb', route: '#/lektion/landkarte', cta: 'DQR 5 starten' },
             { title: 'Ich trainiere für DQR 6', sub: 'Bachelor Professional: Transformer, RAG, Transferfälle', route: '#/lektion/rag-llm-evaluation', cta: 'DQR 6 starten' },
             { title: 'Ich will etwas nachschlagen', sub: 'Formeln und Begriffe – ohne Kurszwang', route: '#/wissen', cta: 'Nachschlagen' },
           ].map((card) => (

@@ -335,6 +335,8 @@ export interface AppPersistedState {
   level: 'alle' | 'anfaenger' | 'fortgeschritten' | 'profi';
   doneLessons: string[];
   lastLessonId: string | null;
+  lastCaseId: string | null;
+  lastPythonId: string | null;
   mistakes: MistakeRecord[];
   examAttempt: ExamAttempt | null;
   examFinishedAttempt: ExamAttempt | null;
@@ -345,6 +347,46 @@ export interface AppPersistedState {
   migratedLegacyCount: number;
 }
 
+/** Lesson that teaches the competence behind each error type. Every value must be a real lesson id (tested). */
+export const ERROR_LESSON_MAP: Record<ErrorTypeId, string> = {
+  'precision-recall-verwechselt': 'metriken-fehlerkosten',
+  'skalierung-leakage': 'skalierung-knn',
+  'fehlerkosten-gewichtung': 'metriken-fehlerkosten',
+  'pca-varianz': 'pca-varianz',
+  'regression-residuum': 'regression-interaktion',
+  'zeitreihe-drift': 'zeitreihen-drift',
+  'cnn-dimension': 'pytorch-cnn-transfer',
+  'autoencoder-mse': 'autoencoder-vae-resnet',
+  'kosinus-norm': 'embeddings-kosinus',
+  'attention-maske': 'transformer-vit',
+  'lora-parameter': 'lora-anpassung',
+  'rag-evaluation': 'rag-llm-evaluation',
+  'baum-gini': 'baeume-forest',
+  'distanz-knn': 'skalierung-knn',
+  'statistik-streuung': 'statistik-grundlagen',
+  'batch-norm': 'batch-normalization',
+  'boxplot-iqr': 'boxplot-ausreisser',
+  'bi-cross-encoder': 'bi-cross-encoder-rag',
+  'cross-entropy-loss': 'transformer-vit',
+  'grundlagen-konzept': 'landkarte',
+};
+
+export function lessonForErrorType(errorType: ErrorTypeId): string | null {
+  return ERROR_LESSON_MAP[errorType] ?? null;
+}
+
+/** Spaced review: a mistake solved once is due again after one day (fixed rule, timezone-independent). */
+export const REVIEW_DELAY_MS = 24 * 60 * 60 * 1000;
+
+export function isSpacedReviewDue(mistake: MistakeRecord, now: number): boolean {
+  if (mistake.resolvedCount === 0) return true;
+  return now >= mistake.lastWrongAt + REVIEW_DELAY_MS;
+}
+
+export function nextReviewAt(mistake: MistakeRecord): number {
+  return mistake.resolvedCount === 0 ? mistake.lastWrongAt : mistake.lastWrongAt + REVIEW_DELAY_MS;
+}
+
 export function createDefaultState(): AppPersistedState {
   return {
     version: 2,
@@ -353,6 +395,8 @@ export function createDefaultState(): AppPersistedState {
     level: 'alle',
     doneLessons: [],
     lastLessonId: null,
+    lastCaseId: null,
+    lastPythonId: null,
     mistakes: [],
     examAttempt: null,
     examFinishedAttempt: null,
@@ -364,46 +408,95 @@ export function createDefaultState(): AppPersistedState {
   };
 }
 
+const KNOWN_ERROR_TYPES = new Set<string>(Object.keys(ERROR_TYPE_META));
+
+function sanitizeMistakes(raw: unknown, validLessonIds: Set<string>): MistakeRecord[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((m): m is MistakeRecord => {
+    if (!m || typeof m !== 'object') return false;
+    const r = m as Record<string, unknown>;
+    return (
+      typeof r.id === 'string' &&
+      typeof r.errorType === 'string' &&
+      KNOWN_ERROR_TYPES.has(r.errorType) &&
+      typeof r.lessonId === 'string' &&
+      validLessonIds.has(r.lessonId) &&
+      typeof r.wrongCount === 'number' &&
+      typeof r.resolvedCount === 'number' &&
+      typeof r.lastWrongAt === 'number'
+    );
+  }).map((m) => ({
+    ...m,
+    taskId: typeof m.taskId === 'string' ? m.taskId : undefined,
+    lastWrongNote: typeof m.lastWrongNote === 'string' ? m.lastWrongNote : '',
+    nextVariantIndex: typeof m.nextVariantIndex === 'number' ? m.nextVariantIndex : 1,
+  }));
+}
+
+function stringRecord(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'string') out[k] = v;
+  }
+  return out;
+}
+
+/** Validates any persisted/imported state object field-by-field; never trusts the shape blindly. */
+export function sanitizePersistedState(raw: unknown, validLessonIds: Set<string>): AppPersistedState {
+  const fallback = createDefaultState();
+  if (!raw || typeof raw !== 'object') return fallback;
+  const parsed = raw as Record<string, unknown>;
+  const stringList = (v: unknown) =>
+    Array.isArray(v) ? v.filter((id: unknown): id is string => typeof id === 'string') : [];
+  return {
+    ...fallback,
+    version: 2,
+    theme: ['system', 'light', 'dark'].includes(parsed.theme as string) ? (parsed.theme as ThemeMode) : 'system',
+    stage: ['alle', 'dqr5', 'dqr6'].includes(parsed.stage as string) ? (parsed.stage as 'alle' | 'dqr5' | 'dqr6') : 'alle',
+    level: ['alle', 'anfaenger', 'fortgeschritten', 'profi'].includes(parsed.level as string)
+      ? (parsed.level as AppPersistedState['level'])
+      : 'alle',
+    doneLessons: stringList(parsed.doneLessons).filter((id) => validLessonIds.has(id)),
+    lastLessonId:
+      typeof parsed.lastLessonId === 'string' && validLessonIds.has(parsed.lastLessonId)
+        ? parsed.lastLessonId
+        : null,
+    lastCaseId: typeof parsed.lastCaseId === 'string' ? parsed.lastCaseId : null,
+    lastPythonId: typeof parsed.lastPythonId === 'string' ? parsed.lastPythonId : null,
+    mistakes: sanitizeMistakes(parsed.mistakes, validLessonIds),
+    // Exam attempts are shape-checked by the caller via sanitizeExamAttempt;
+    // pass objects through, drop anything else.
+    examAttempt: parsed.examAttempt && typeof parsed.examAttempt === 'object' ? (parsed.examAttempt as ExamAttempt) : null,
+    examFinishedAttempt:
+      parsed.examFinishedAttempt && typeof parsed.examFinishedAttempt === 'object'
+        ? (parsed.examFinishedAttempt as ExamAttempt)
+        : null,
+    examWrongIds: stringList(parsed.examWrongIds).filter((id) => validLessonIds.has(id)),
+    pythonDone: stringList(parsed.pythonDone),
+    pythonCode: stringRecord(parsed.pythonCode),
+    caseDrafts: (() => {
+      const drafts: Record<string, CaseDraft> = {};
+      if (parsed.caseDrafts && typeof parsed.caseDrafts === 'object') {
+        for (const [id, d] of Object.entries(parsed.caseDrafts as Record<string, unknown>)) {
+          const draft = sanitizeCaseDraft(d);
+          if (draft) drafts[id] = draft;
+        }
+      }
+      return drafts;
+    })(),
+    migratedLegacyCount: typeof parsed.migratedLegacyCount === 'number' ? parsed.migratedLegacyCount : 0,
+  };
+}
+
 export function loadPersistedState(validLessonIds: Set<string>): AppPersistedState {
   const fallback = createDefaultState();
   try {
     const rawV2 = localStorage.getItem(STORAGE_KEY_V2);
     if (rawV2) {
-      const parsed = JSON.parse(rawV2);
-      return {
-        ...fallback,
-        ...parsed,
-        version: 2,
-        theme: ['system', 'light', 'dark'].includes(parsed?.theme) ? parsed.theme : 'system',
-        stage: ['alle', 'dqr5', 'dqr6'].includes(parsed?.stage) ? parsed.stage : 'alle',
-        level: ['alle', 'anfaenger', 'fortgeschritten', 'profi'].includes(parsed?.level)
-          ? parsed.level
-          : 'alle',
-        doneLessons: Array.isArray(parsed?.doneLessons)
-          ? parsed.doneLessons.filter((id: unknown) => typeof id === 'string' && validLessonIds.has(id))
-          : [],
-        lastLessonId:
-          typeof parsed?.lastLessonId === 'string' && validLessonIds.has(parsed.lastLessonId)
-            ? parsed.lastLessonId
-            : null,
-        mistakes: Array.isArray(parsed?.mistakes) ? parsed.mistakes : [],
-        examWrongIds: Array.isArray(parsed?.examWrongIds)
-          ? parsed.examWrongIds.filter((id: unknown) => typeof id === 'string' && validLessonIds.has(id))
-          : [],
-        pythonDone: Array.isArray(parsed?.pythonDone) ? parsed.pythonDone : [],
-        pythonCode:
-          parsed?.pythonCode && typeof parsed.pythonCode === 'object' ? parsed.pythonCode : {},
-        caseDrafts: (() => {
-          const drafts: Record<string, CaseDraft> = {};
-          if (parsed?.caseDrafts && typeof parsed.caseDrafts === 'object') {
-            for (const [id, raw] of Object.entries(parsed.caseDrafts as Record<string, unknown>)) {
-              const draft = sanitizeCaseDraft(raw);
-              if (draft) drafts[id] = draft;
-            }
-          }
-          return drafts;
-        })(),
-      };
+      const state = sanitizePersistedState(JSON.parse(rawV2), validLessonIds);
+      // Exam attempts are sanitized by the caller (they need the question catalog).
+      return state;
     }
 
     // Non-destructive import from v1 keys (never deletes or overwrites legacy storage!)
@@ -426,8 +519,10 @@ export function loadPersistedState(validLessonIds: Set<string>): AppPersistedSta
       }
       if (legacyPythonRaw) {
         const py = JSON.parse(legacyPythonRaw);
-        if (Array.isArray(py?.done)) state.pythonDone = py.done;
-        if (py?.code && typeof py.code === 'object') state.pythonCode = py.code;
+        state.pythonDone = Array.isArray(py?.done)
+          ? py.done.filter((id: unknown): id is string => typeof id === 'string')
+          : [];
+        state.pythonCode = stringRecord(py?.code);
       }
       return state;
     }
@@ -437,10 +532,12 @@ export function loadPersistedState(validLessonIds: Set<string>): AppPersistedSta
   return fallback;
 }
 
-export function savePersistedState(state: AppPersistedState): void {
+/** Returns false when the browser refused the write (full/blocked storage) so the UI can say so honestly. */
+export function savePersistedState(state: AppPersistedState): boolean {
   try {
     localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(state));
+    return true;
   } catch {
-    // Storage may be unavailable in restricted browsers
+    return false;
   }
 }

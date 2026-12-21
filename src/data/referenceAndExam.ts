@@ -513,6 +513,151 @@ export const EXAM_CASES: ExamCase[] = [
     transfer:
       'Alle vier Grundrechnungen lassen sich in wenigen Zeilen auf Papier lösen – übe die exakte Formel-Auswahl, damit im Zeitdruck kein Faktor fehlt.',
   },
+  {
+    // Einstiegsübung für ZQ Modul B (Chancen, Herausforderungen, Ethik) – bislang offen.
+    // Stage 'dqr5' ist nur die interne Einstiegs-Einordnung; die Quelle ist die ZQ-Vorschrift.
+    id: 'zq-b-chancen-ethik',
+    title: 'ZQ Modul B: Chance oder Risiko? Eine KI-Idee im Team abwägen',
+    stage: 'dqr5',
+    level: 'anfaenger',
+    sourceIds: ['ZQ-B'],
+    sourceLabel: 'Selbst erstellte Einstiegsübung zu ZQ Modul B (§ 3 Abs. 3, fiktive Daten).',
+    ihkAreas: ['ZQ Modul B: Chancen, Herausforderungen und Ethik'],
+    labId: 'metrik-kosten',
+    context:
+      'Ein fiktives Auszubildenden-Team soll eine KI-Assistenz für die Terminvergabe vorschlagen: Die Assistenz schlägt automatisch Zeitfenster vor. 100 Vorschläge wurden geprüft: 82 waren passend, 18 nicht. Bei einem nicht passenden Vorschlag entstehen im Mittel 15 Minuten Nacharbeit; bei einem passenden Vorschlag spart die Assistenz 8 Minuten gegenüber der manuellen Vergabe.',
+    hint: 'Rechne zuerst die Trefferquote und danach den Netto-Zeitgewinn über alle 100 Vorschläge.',
+    tasks: [
+      {
+        question: 'Trefferquote der Vorschläge in Prozent?',
+        answer: 82,
+        unit: '%',
+        tolerance: 0.1,
+        explanation: '82 von 100 Vorschlägen waren passend: 82 / 100 = 82 %.',
+        errorType: 'grundlagen-konzept',
+      },
+      {
+        question: 'Netto-Zeitgewinn über 100 Vorschläge in Minuten? (positiv = Gewinn)',
+        answer: 386,
+        unit: 'Minuten',
+        tolerance: 0.5,
+        explanation: '82 · 8 − 18 · 15 = 656 − 270 = 386 Minuten.',
+        errorType: 'fehlerkosten-gewichtung',
+        diagnostics: [
+          { wrongValue: 656, message: '656 ist nur der Gewinn der passenden Vorschläge. Ziehe die Nacharbeit der 18 Fehler ab.' },
+        ],
+      },
+    ],
+    transfer:
+      'Eine positive Zeitbilanz allein reicht nicht: Wer entscheidet über falsche Vorschläge, und welche Fehler sind für Kundinnen und Kunden spürbar?',
+    reasoning: [
+      {
+        title: 'Chance und Risiko benennen',
+        prompt: 'Nenne eine konkrete Chance und ein konkretes Risiko der Termin-Assistentin – jeweils mit Bezug zu den Zahlen des Falls.',
+        ihkRef: 'ZQ § 3 Abs. 3',
+        checklist: ['Chance mit Zahl belegt', 'Risiko konkret (nicht „KI ist gefährlich”)', 'Betroffene Personen genannt'],
+        alternative: 'Die Assistenz könnte auch nur als Vorschlag ohne automatische Buchung eingesetzt werden – dann bleibt die Entscheidung beim Menschen.',
+        followUps: [
+          { question: 'Was würdest du tun, wenn ein Vorschlag falsch wäre?', direction: 'Korrekturweg und Verantwortung benennen.' },
+          { question: 'Wer prüft die Trefferquote regelmäßig?', direction: 'Kontrolle und Verantwortlichkeit statt Vertrauen.' },
+        ],
+      },
+    ],
+  },
+  {
+    // Einstiegsübung für DQR 5 §§ 6–7 (Recht und Ökonomie) – bislang offen.
+    id: 'dqr5-recht-oekonomie',
+    title: 'DQR 5: Pilot, Kosten und Datenschutz – was darf, was lohnt sich?',
+    stage: 'dqr5',
+    level: 'fortgeschritten',
+    sourceIds: ['D5-07'],
+    sourceLabel: 'Selbst erstellte Einstiegsübung zu DQR 5 §§ 6–7 (fiktive Daten, keine Rechtsberatung).',
+    ihkAreas: ['§ 6 Rechtliche Grundlagen', '§ 7 Ökonomische Aspekte'],
+    labId: 'metrik-kosten',
+    context:
+      'Ein fiktiver Betrieb will ein KI-System zur Defekterkennung testen. Der Pilot kostet 12.000 € einmalig plus 300 € monatlich. Ein unerkannter Defekt verursacht im Mittel 450 € Folgeschaden; das System erkennt 8 von 10 Defekten, die vorher alle unerkannt blieben. Monatlich fallen 20 Defekte an. Für den Pilot dürfen nur Trainingsdaten aus dem eigenen Betrieb genutzt werden; Kundenstammdaten sind ausgeschlossen.',
+    hint: 'Vergleiche monatliche Schadenersparnis mit den laufenden Pilotkosten – die einmaligen Kosten gehören nicht in die Monatsrechnung.',
+    tasks: [
+      {
+        question: 'Monatliche Schadenersparnis in Euro? (vorher alle 20 Defekte unerkannt, jetzt nur 2)',
+        answer: 8100,
+        unit: '€',
+        tolerance: 1,
+        explanation: 'Erkannte Defekte: 20 − 2 = 18 vermiedene Schäden · 450 € = 8.100 €.',
+        errorType: 'fehlerkosten-gewichtung',
+      },
+      {
+        question: 'Monatlicher Netto-Nutzen in Euro? (Schadenersparnis minus laufende Pilotkosten)',
+        answer: 7800,
+        unit: '€',
+        tolerance: 1,
+        explanation: '8.100 € − 300 € = 7.800 € pro Monat.',
+        errorType: 'fehlerkosten-gewichtung',
+      },
+    ],
+    transfer:
+      'Die Rechnung ist positiv – trotzdem darf der Pilot nicht mit Kundendaten starten. Welche Bedingung geht der Wirtschaftlichkeit voran?',
+    reasoning: [
+      {
+        title: 'Rechtliche Grenze vor Wirtschaftlichkeit',
+        prompt: 'Erkläre in 3–5 Sätzen, warum der Pilot trotz positiver Rechnung nur mit Betriebsdaten starten darf, und was vor einem Rollout geprüft werden muss.',
+        ihkRef: 'DQR 5 §§ 6–7',
+        checklist: ['Datenbeschränkung begründet', 'Kein Rechtsanspruch aus der Rechnung abgeleitet', 'Prüfung vor Rollout genannt (z. B. Verantwortliche Stelle, Löschung)'],
+        alternative: 'Ein anonymisierter Datensatz könnte den Nutzen testen, ohne Kundendaten zu nutzen – der Nutzen müsste dann neu gerechnet werden.',
+        followUps: [
+          { question: 'Was passiert mit den Trainingsdaten nach dem Pilot?', direction: 'Lösch-/Aufbewahrungsregel benennen.' },
+          { question: 'Wer entscheidet über den Rollout?', direction: 'Verantwortlichkeit benennen.' },
+        ],
+      },
+    ],
+  },
+  {
+    // Einstiegsübung für DQR 6 §§ 5, 8 (Projekte, Führung) – bislang offen.
+    id: 'dqr6-transfer-budget',
+    title: 'DQR 6: Transfer planen – Budget, Pilot und Team mitdenken',
+    stage: 'dqr6',
+    level: 'profi',
+    sourceIds: ['D6-06'],
+    sourceLabel: 'Selbst erstellte Einstiegsübung zu DQR 6 §§ 5, 8 (fiktive Daten).',
+    ihkAreas: ['§ 5 Veränderungsprozesse und Projekte', '§ 8 Mitarbeitendenführung'],
+    labId: 'langgraph-sim',
+    context:
+      'Ein fiktiver Standort will ein RAG-System für die Wartungsdokumentation einführen. Budget: 40.000 €. Eine externe Beratung kostet 18.000 €, interne Schulung der 12 Mitarbeitenden 90 Minuten pro Person zu 45 €/Stunde, die Software-Lizenz 120 €/Monat. Der Pilot soll nach 6 Monaten mit klaren Kriterien abgenommen werden.',
+    hint: 'Schulungskosten: Personen · Stunden · Stundensatz. Vergleiche danach, wie viel Budget für Lizenz und Puffer bleibt.',
+    tasks: [
+      {
+        question: 'Kosten der internen Schulung in Euro? (12 Personen, 90 Minuten, 45 €/Stunde)',
+        answer: 8100,
+        unit: '€',
+        tolerance: 1,
+        explanation: '12 · 1,5 h · 45 € = 8.100 €.',
+        errorType: 'fehlerkosten-gewichtung',
+      },
+      {
+        question: 'Restbudget nach Beratung, Schulung und 6 Monaten Lizenz in Euro?',
+        answer: 13180,
+        unit: '€',
+        tolerance: 1,
+        explanation: '18.000 + 8.100 + 6 · 120 = 26.820 €; 40.000 − 26.820 = 13.180 €.',
+        errorType: 'fehlerkosten-gewichtung',
+      },
+    ],
+    transfer:
+      'Ein Budget, das rechnet, ist noch kein Plan: Wer führt das Team durch die Umstellung, und woran scheitert der Pilot am häufigsten?',
+    reasoning: [
+      {
+        title: 'Pilotkriterien und Führung',
+        prompt: 'Formuliere drei messbare Pilotkriterien und einen Umgang mit den Mitarbeitenden, der Widerstand ernst nimmt – ohne die Zahlen zu erfinden.',
+        ihkRef: 'DQR 6 §§ 5, 8',
+        checklist: ['Kriterien messbar (Zahl + Zeitraum)', 'Rolle/Verantwortlichkeit genannt', 'Kommunikation oder Schulung eingeplant'],
+        alternative: 'Ein längerer Pilot mit weniger Funktionen kann besser abgenommen werden als ein schneller, aber unklarer Start.',
+        followUps: [
+          { question: 'Was machst du, wenn ein Kriterium verfehlt wird?', direction: 'Abbruch- oder Nachbesserungsregel benennen.' },
+          { question: 'Wer darf das System im Pilot nutzen?', direction: 'Pilotgruppe und Freigabe benennen.' },
+        ],
+      },
+    ],
+  },
 ];
 
 export const FORMULAS: FormulaItem[] = [
@@ -654,6 +799,11 @@ z = (x - mittel) / std
 print(z)`,
     hint: 'Schreibe: z = (x - mittel) / std und danach print(z).',
     expected: ['2'],
+    testCases: [
+      { label: 'Kontrolle: x = 50, mittel = 60, std = 10', assignments: { x: 50, mittel: 60, std: 10 }, expected: ['-1'] },
+      { label: 'Kontrolle: x = 95, mittel = 70, std = 5', assignments: { x: 95, mittel: 70, std: 5 }, expected: ['5'] },
+      { label: 'Kontrolle: x = 60, mittel = 60, std = 10', assignments: { x: 60, mittel: 60, std: 10 }, expected: ['0'] },
+    ],
     lessonId: 'skalierung-knn',
   },
   {
@@ -688,6 +838,10 @@ mae = summe / len(ist)
 print(mae)`,
     hint: 'for y, yh in zip(ist, pred): und eingerückt summe += abs(y - yh).',
     expected: ['1'],
+    testCases: [
+      { label: 'Kontrolle: ist = [10, 20], pred = [10, 18]', assignments: { ist: '[10, 20]', pred: '[10, 18]' }, expected: ['1'] },
+      { label: 'Kontrolle: ist = [5, 5], pred = [7, 3]', assignments: { ist: '[5, 5]', pred: '[7, 3]' }, expected: ['2'] },
+    ],
     lessonId: 'regression-interaktion',
   },
   {
@@ -777,6 +931,10 @@ cos = dot / (norm_a * norm_b)
 print(round(cos, 4))`,
     hint: 'dot = 2, norm_a = math.sqrt(2), norm_b = 2, cos = dot / (norm_a * norm_b).',
     expected: ['0.7071'],
+    testCases: [
+      { label: 'Kontrolle: a = [1, 0], b = [0, 1] (senkrecht)', assignments: { a: '[1, 0]', b: '[0, 1]' }, expected: ['0'] },
+      { label: 'Kontrolle: a = [2, 0], b = [3, 0] (parallel)', assignments: { a: '[2, 0]', b: '[3, 0]' }, expected: ['1'] },
+    ],
     lessonId: 'embeddings-kosinus',
   },
   {
@@ -807,6 +965,9 @@ print(adapter)
 print(round(anteil, 4))`,
     hint: 'adapter = rows * r + r * cols und anteil = adapter / (rows * cols) * 100.',
     expected: ['6144', '4.6875'],
+    testCases: [
+      { label: 'Kontrolle: rows = 100, cols = 50, r = 4', assignments: { rows: 100, cols: 50, r: 4 }, expected: ['600', '12'] },
+    ],
     lessonId: 'lora-anpassung',
   },
 ];

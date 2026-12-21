@@ -31,10 +31,16 @@ import {
 import {
   activeMistakes,
   evaluateNumericAnswer,
+  isSpacedReviewDue,
+  lessonForErrorType,
   pickPracticeVariant,
   recordMistake,
   resolveMistake,
+  sanitizePersistedState,
 } from './adaptive';
+import { createBackup, parseBackup, previewBackup } from './backup';
+import { gradePythonExercise, replaceAssignments } from './pythonGrading';
+import { parseHash, wissenHash } from './routing';
 import { normalizeGerman, searchDocuments } from './search';
 import {
   applyChoiceOrder,
@@ -308,7 +314,7 @@ test('Exam engine: unanswered null stays offen (never graded right) & timer expi
 
 test('Curriculum integrity: all exam cases & Python exercises are consistent and solvable', () => {
   assert.equal(ALL_LESSONS.length, 41);
-  assert.equal(ALL_EXAM_CASES.length, 13);
+  assert.equal(ALL_EXAM_CASES.length, 16);
   assert.equal(ALL_FORMULAS.length, 37);
   assert.equal(ALL_GLOSSARY.length, 74);
   assert.equal(ALL_PYTHON_EXERCISES.length, 14);
@@ -619,4 +625,82 @@ test('Case draft sanitization keeps valid drafts, rejects corrupt ones', () => {
   assert.equal(sanitizeCaseDraft({ inputs: 'kaputt' }), null);
   assert.equal(sanitizeCaseDraft(null), null);
   assert.equal(sanitizeCaseDraft({ inputs: [1] }), null);
+});
+
+const ROUTE_CATALOG = {
+  lessonIds: new Set(ALL_LESSONS.map((l) => l.id)),
+  labIds: new Set(LAB_BY_ID.keys()),
+  caseIds: new Set(ALL_EXAM_CASES.map((c) => c.id)),
+  pythonIds: new Set(ALL_PYTHON_EXERCISES.map((e) => e.id)),
+};
+
+test('Routing: unknown IDs become not-found, valid old links keep working', () => {
+  assert.deepEqual(parseHash('#/lektion/gibts-nicht', ROUTE_CATALOG), { view: 'not-found', path: '/lektion/gibts-nicht' });
+  assert.deepEqual(parseHash('#/labor/gibts-nicht', ROUTE_CATALOG).view, 'not-found');
+  assert.deepEqual(parseHash('#/fall/gibts-nicht', ROUTE_CATALOG).view, 'not-found');
+  assert.deepEqual(parseHash('#/python/gibts-nicht', ROUTE_CATALOG).view, 'not-found');
+  assert.deepEqual(parseHash('#/lektion', ROUTE_CATALOG).view, 'not-found');
+  assert.deepEqual(parseHash('#/unbekannt', ROUTE_CATALOG).view, 'not-found');
+  assert.deepEqual(parseHash('#/lektion/landkarte', ROUTE_CATALOG), { view: 'lesson', id: 'landkarte', variant: 0 });
+  assert.deepEqual(parseHash('#/lektion/landkarte?v=2', ROUTE_CATALOG), { view: 'lesson', id: 'landkarte', variant: 2 });
+  assert.deepEqual(parseHash('#/fall/rag-kundenservice-dqr6', ROUTE_CATALOG), { view: 'exam', tab: 'faelle', caseId: 'rag-kundenservice-dqr6' });
+  assert.deepEqual(parseHash('#/pruefung?tab=ihk', ROUTE_CATALOG), { view: 'exam', tab: 'ihk', caseId: null });
+  assert.deepEqual(parseHash('#/python/erste-zeile', ROUTE_CATALOG), { view: 'python', id: 'erste-zeile' });
+  assert.deepEqual(parseHash(wissenHash('formeln', 'sigmoid'), ROUTE_CATALOG), { view: 'wissen', tab: 'formeln', query: 'sigmoid' });
+  assert.deepEqual(parseHash('', ROUTE_CATALOG), { view: 'home' });
+});
+
+test('Python grading: fixed print fails changed cases, real computation passes', async () => {
+  const zscore = ALL_PYTHON_EXERCISES.find((e) => e.id === 'erste-zeile')!;
+  assert.ok(zscore.testCases?.length, 'z-score exercise needs changed test cases');
+  const runner = async (code: string) => runPython(code);
+  const fixed = await gradePythonExercise('print(2)', zscore, runner);
+  assert.equal(fixed.pass, false, 'print(2) must not count as solved');
+  assert.ok(fixed.cases.length > 1 && fixed.cases.slice(1).every((c) => !c.pass));
+  const solved = await gradePythonExercise(zscore.solution, zscore, runner);
+  assert.equal(solved.pass, true, JSON.stringify(solved.cases));
+  assert.equal(replaceAssignments('x = 80', { y: 1 }), null);
+  assert.equal(replaceAssignments('x = 80\nprint(x)', { x: 50 }), 'x = 50\nprint(x)');
+});
+
+test('Backup: roundtrip keeps drafts/code, invalid files are rejected without state', () => {
+  const state = sanitizePersistedState(
+    { doneLessons: ['landkarte'], pythonDone: ['erste-zeile'], pythonCode: { 'erste-zeile': 'print(2)' }, caseDrafts: { 'zq-b-chancen-ethik': { inputs: ['82'], notes: {}, checkedRubric: {}, showSolutionIdx: {}, updatedAt: 42 } }, mistakes: [{ id: 'm1', errorType: 'pca-varianz', lessonId: 'pca-varianz', wrongCount: 1, resolvedCount: 0, lastWrongAt: 1000, lastWrongNote: '', nextVariantIndex: 1 }] },
+    ROUTE_CATALOG.lessonIds
+  );
+  const env = createBackup(state, 12345);
+  const preview = previewBackup(env, ROUTE_CATALOG.lessonIds);
+  assert.deepEqual(preview, { exportedAt: 12345, doneLessons: 1, mistakes: 1, caseDrafts: 1, pythonDone: 1, pythonCodeEntries: 1, hasRunningExam: false, hasFinishedExam: false });
+  const restored = parseBackup(env, ROUTE_CATALOG.lessonIds);
+  assert.equal(restored?.doneLessons.length, 1);
+  assert.equal(restored?.caseDrafts['zq-b-chancen-ethik']?.inputs[0], '82');
+  assert.equal(parseBackup({ ...env, format: 'kaputt' }, ROUTE_CATALOG.lessonIds), null);
+  assert.equal(parseBackup({ ...env, version: 99 }, ROUTE_CATALOG.lessonIds), null);
+  assert.equal(parseBackup(null, ROUTE_CATALOG.lessonIds), null);
+  assert.equal(previewBackup({ format: 'kaputt' }, ROUTE_CATALOG.lessonIds), null);
+});
+
+test('Mistakes: every error type maps to a real lesson; spaced review uses fixed 24h rule', () => {
+  // Sampled error types resolve via lessonForErrorType to existing lessons.
+  const lessonIds = new Set(ALL_LESSONS.map((l) => l.id));
+  const types = ['precision-recall-verwechselt', 'pca-varianz', 'lora-parameter', 'rag-evaluation', 'grundlagen-konzept', 'cross-entropy-loss'] as const;
+  for (const t of types) {
+    const lid = lessonForErrorType(t);
+    assert.ok(lid && lessonIds.has(lid), `${t} -> ${lid}`);
+  }
+  const base = { id: 'm', errorType: 'pca-varianz' as const, lessonId: 'pca-varianz', wrongCount: 1, resolvedCount: 1, lastWrongAt: 1_000_000, lastWrongNote: '', nextVariantIndex: 2 };
+  assert.equal(isSpacedReviewDue(base, 1_000_000 + 23 * 3_600_000), false);
+  assert.equal(isSpacedReviewDue(base, 1_000_000 + 24 * 3_600_000), true);
+  assert.equal(isSpacedReviewDue({ ...base, resolvedCount: 0 }, 1_000_000), true);
+});
+
+test('Competence matrix: caseIds exist and new starter cases are valid', () => {
+  for (const e of COMPETENCE_MATRIX) {
+    for (const cid of e.caseIds ?? []) {
+      const c = ALL_EXAM_CASES.find((x) => x.id === cid);
+      assert.ok(c, `${e.id} -> unknown case ${cid}`);
+      assert.ok(c.tasks.length >= 2 && c.reasoning?.length, `${cid} needs numeric tasks and reasoning`);
+      for (const t of c.tasks) assert.ok(Number.isFinite(t.answer), `${cid} task answer finite`);
+    }
+  }
 });
