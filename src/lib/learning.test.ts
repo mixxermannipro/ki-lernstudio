@@ -70,6 +70,8 @@ import {
 import { INITIAL_SCROLL_NAV_STATE, stepScrollNavVisibility } from './navScroll';
 import { ALL_EXAM_QUESTIONS, ALL_LESSONS, LAB_BY_ID, SEARCH_DOCUMENTS } from '../data/catalog';
 import { ALL_EXAM_CASES, ALL_FORMULAS, ALL_GLOSSARY, ALL_PYTHON_EXERCISES } from '../data/referenceAndExam';
+import { ALL_FLASHCARDS, ALL_STUDY_NOTES } from '../data/studyNotesAndFlashcards';
+import { getActiveFunctionHelp, getCompletions } from '../data/pythonAutocomplete';
 
 const approx = (actual: number | null | undefined, expected: number, eps = 1e-4) => {
   assert.equal(typeof actual, 'number', `Expected finite number, got ${String(actual)}`);
@@ -314,7 +316,7 @@ test('Exam engine: unanswered null stays offen (never graded right) & timer expi
 
 test('Curriculum integrity: all exam cases & Python exercises are consistent and solvable', () => {
   assert.equal(ALL_LESSONS.length, 41);
-  assert.equal(ALL_EXAM_CASES.length, 16);
+  assert.equal(ALL_EXAM_CASES.length, 18);
   assert.equal(ALL_FORMULAS.length, 37);
   assert.equal(ALL_GLOSSARY.length, 74);
   assert.equal(ALL_PYTHON_EXERCISES.length, 14);
@@ -648,6 +650,8 @@ test('Routing: unknown IDs become not-found, valid old links keep working', () =
   assert.deepEqual(parseHash('#/python/erste-zeile', ROUTE_CATALOG), { view: 'python', id: 'erste-zeile' });
   assert.deepEqual(parseHash(wissenHash('formeln', 'sigmoid'), ROUTE_CATALOG), { view: 'wissen', tab: 'formeln', query: 'sigmoid', stage: 'alle' });
   assert.deepEqual(parseHash(wissenHash('glossar', 'PCA', 'dqr5'), ROUTE_CATALOG), { view: 'wissen', tab: 'glossar', query: 'PCA', stage: 'dqr5' });
+  assert.deepEqual(parseHash('#/heft', ROUTE_CATALOG), { view: 'wissen', tab: 'heft', query: '', stage: 'alle' });
+  assert.deepEqual(parseHash('#/karten', ROUTE_CATALOG), { view: 'wissen', tab: 'karten', query: '', stage: 'alle' });
   assert.deepEqual(parseHash('', ROUTE_CATALOG), { view: 'home' });
 });
 
@@ -704,4 +708,52 @@ test('Competence matrix: caseIds exist and new starter cases are valid', () => {
       for (const t of c.tasks) assert.ok(Number.isFinite(t.answer), `${cid} task answer finite`);
     }
   }
+});
+
+test('Lernheft, Karteikarten, flashcardProgress & Python autocomplete integrity', () => {
+  // Every lesson has a complete Hefteintrag
+  assert.equal(ALL_STUDY_NOTES.length, ALL_LESSONS.length);
+  for (const n of ALL_STUDY_NOTES) {
+    assert.ok(n.merksatz.length > 10, `Empty merksatz on ${n.id}`);
+    assert.ok(n.stichpunkte.length >= 2, `Expected >=2 bullet points on ${n.id}`);
+    assert.ok(n.pruefungstipp.length > 10, `Empty pruefungstipp on ${n.id}`);
+  }
+
+  // Unique flashcard IDs and valid fields
+  assert.ok(ALL_FLASHCARDS.length >= 30);
+  assert.equal(new Set(ALL_FLASHCARDS.map((c) => c.id)).size, ALL_FLASHCARDS.length);
+
+  // flashcardProgress sanitization + backup roundtrip
+  const state = sanitizePersistedState(
+    {
+      doneLessons: ['landkarte'],
+      flashcardProgress: {
+        'fc-leakage': { box: 3, lastReviewedAt: 1000 },
+        'bad-box': { box: 99, lastReviewedAt: 1000 },
+      },
+    },
+    ROUTE_CATALOG.lessonIds
+  );
+  assert.deepEqual(state.flashcardProgress, {
+    'fc-leakage': { box: 3, lastReviewedAt: 1000 },
+  });
+  const restored = parseBackup(createBackup(state, 5000), ROUTE_CATALOG.lessonIds);
+  assert.equal(restored?.flashcardProgress['fc-leakage']?.box, 3);
+
+  // Python autocomplete finds builtins, math helpers, and user-defined variables
+  const acBuiltin = getCompletions('pr', 2);
+  assert.ok(acBuiltin.items.some((i) => i.label === 'print'));
+  const acMath = getCompletions('math.sq', 7);
+  assert.ok(acMath.items.some((i) => i.label === 'math.sqrt'));
+  const acVar = getCompletions('schwelle = 0.5\nsch', 18);
+  assert.ok(acVar.items.some((i) => i.label === 'schwelle' && i.kind === 'variable'));
+
+  // Active function signature help
+  const help = getActiveFunctionHelp('round(val, ', 11);
+  assert.equal(help?.label, 'round');
+  assert.ok(help?.signature?.includes('round('));
+
+  // Extra exam cases are valid & unique
+  assert.equal(new Set(ALL_EXAM_CASES.map((c) => c.id)).size, ALL_EXAM_CASES.length);
+  assert.equal(new Set(ALL_EXAM_QUESTIONS.map((q) => q.id)).size, ALL_EXAM_QUESTIONS.length);
 });

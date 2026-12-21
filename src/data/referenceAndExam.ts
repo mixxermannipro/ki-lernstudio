@@ -11,6 +11,7 @@ import {
   EXPANSION_GLOSSARY,
   EXPANSION_PYTHON_EXERCISES,
 } from './courseExpansionReference';
+import { EXTRA_EXAM_CASES } from './examQuestionsExtra';
 
 export const IHK_PAGE_URL =
   'https://www.ihk.de/stuttgart/bildung-schulung-pruefung/weiterbildung/fortbildungspruefungen-channel/it-professionals-1-channel/bachelor-professional-in-ki-6451674';
@@ -972,8 +973,8 @@ print(round(anteil, 4))`,
   },
 ];
 
-/** Alle Inhalte inkl. Kursinhalts-Erweiterung (DQR5/DQR6-Material, Woche 1–9). */
-export const ALL_EXAM_CASES: ExamCase[] = [...EXAM_CASES, ...EXPANSION_EXAM_CASES];
+/** Alle Inhalte inkl. Kursinhalts-Erweiterung (DQR5/DQR6-Material, Woche 1–9) & IHK-Zusatzfälle. */
+export const ALL_EXAM_CASES: ExamCase[] = [...EXAM_CASES, ...EXPANSION_EXAM_CASES, ...EXTRA_EXAM_CASES];
 export const ALL_FORMULAS: FormulaItem[] = [...FORMULAS, ...EXPANSION_FORMULAS];
 export const ALL_GLOSSARY: GlossaryItem[] = [...GLOSSARY, ...EXPANSION_GLOSSARY].sort((a, b) =>
   a.term.localeCompare(b.term, 'de')

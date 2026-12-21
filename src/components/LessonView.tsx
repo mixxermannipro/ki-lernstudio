@@ -4,11 +4,14 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  BookMarked,
   CheckCircle2,
   Code2,
   FlaskConical,
   HelpCircle,
+  Layers,
   RefreshCw,
+  Sparkles,
 } from 'lucide-react';
 import {
   ALL_LESSONS,
@@ -17,6 +20,7 @@ import {
   SOURCE_KIND_LABELS,
   STAGE_SHORT,
 } from '../data/catalog';
+import { ALL_STUDY_NOTES } from '../data/studyNotesAndFlashcards';
 import { evaluateNumericAnswer, pickPracticeVariant, type NumericEvaluation } from '../lib/adaptive';
 import { createSeededRandom, hashSeed, shuffleIndices } from '../lib/examEngine';
 import { fmt } from '../lib/math';
@@ -59,6 +63,10 @@ export function LessonView({
   }, [lesson.id, initialVariantIndex]);
 
   const moduleInfo = MODULE_BY_ID.get(lesson.moduleId);
+  const studyNote = useMemo(
+    () => ALL_STUDY_NOTES.find((n) => n.lessonId === lesson.id) ?? null,
+    [lesson.id]
+  );
   const lessonIndex = ALL_LESSONS.findIndex((l) => l.id === lesson.id);
   const prevLesson = lessonIndex > 0 ? ALL_LESSONS[lessonIndex - 1] : null;
   const nextLesson = lessonIndex >= 0 && lessonIndex < ALL_LESSONS.length - 1 ? ALL_LESSONS[lessonIndex + 1] : null;
@@ -183,6 +191,18 @@ export function LessonView({
             <p className="text-base leading-relaxed text-slate-700 dark:text-slate-300">
               {lesson.intro}
             </p>
+
+            {studyNote && (
+              <div className="rounded-2xl p-4 bg-sky-500/8 dark:bg-sky-500/12 border border-sky-500/20 space-y-1">
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Hefteintrag-Merksatz
+                </div>
+                <p className="text-sm font-medium text-slate-900 dark:text-white leading-relaxed">
+                  {studyNote.merksatz}
+                </p>
+              </div>
+            )}
 
             {lesson.formula && (
               <div className="formula-box rounded-2xl p-4 space-y-1 max-w-full overflow-x-auto">
@@ -625,6 +645,25 @@ export function LessonView({
                   Passende Python-Übung
                 </button>
               )}
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigate(`#/wissen?tab=heft&q=${encodeURIComponent(lesson.title)}`)}
+                  className="min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-medium glass-subtle text-slate-700 dark:text-slate-200 hover:bg-slate-900/8 dark:hover:bg-white/12 transition-colors"
+                >
+                  <BookMarked className="w-3.5 h-3.5" />
+                  Lernheft
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate(`#/wissen?tab=karten&stage=${lesson.stage}`)}
+                  className="min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-medium glass-subtle text-slate-700 dark:text-slate-200 hover:bg-slate-900/8 dark:hover:bg-white/12 transition-colors"
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  Karten
+                </button>
+              </div>
             </div>
           </div>
 
