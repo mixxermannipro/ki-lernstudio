@@ -315,11 +315,11 @@ test('Exam engine: unanswered null stays offen (never graded right) & timer expi
 });
 
 test('Curriculum integrity: all exam cases & Python exercises are consistent and solvable', () => {
-  assert.equal(ALL_LESSONS.length, 41);
-  assert.equal(ALL_EXAM_CASES.length, 18);
-  assert.equal(ALL_FORMULAS.length, 37);
-  assert.equal(ALL_GLOSSARY.length, 74);
-  assert.equal(ALL_PYTHON_EXERCISES.length, 14);
+  assert.equal(ALL_LESSONS.length, 43);
+  assert.equal(ALL_EXAM_CASES.length, 19);
+  assert.equal(ALL_FORMULAS.length, 38);
+  assert.equal(ALL_GLOSSARY.length, 79);
+  assert.equal(ALL_PYTHON_EXERCISES.length, 16);
 
   const provenanceLessons = ALL_LESSONS.filter((l) => l.provenance);
   assert.ok(provenanceLessons.length >= 9, 'Expected verified provenance on newly added & upgraded lessons');
@@ -355,6 +355,7 @@ test('Course expansion: new lessons, cases, formulas and glossary are structural
     'statistik-grundlagen', 'csv-preprocessing', 'pruning-ensembles',
     'backpropagation-optimierer', 'cnn-faltung-pooling', 'sdlc-iso25010',
     'python-grundlagen-oop', 'regression-multilinear', 'reinforcement-grundlagen',
+    'perzeptron-neuron', 'verzweigungen-verschachtelt',
     'vae-elbo', 'word2vec-skipgram', 'transformer-vertieft', 'llm-evaluation-m4',
     'agenten-skills-mcp', 'pdf-pipeline', 'resnet-superposition',
   ];
@@ -385,7 +386,7 @@ test('Course expansion: new lessons, cases, formulas and glossary are structural
 
   const expansionCaseIds = [
     'eisverkauf-regression-dqr5', 'statistik-boxplot-fall-dqr5', 'pruning-baum-fall-dqr5',
-    'cnn-faltung-fall-dqr5', 'vae-fall-dqr6', 'word2vec-fall-dqr6',
+    'cnn-faltung-fall-dqr5', 'perzeptron-pizza-fall-dqr5', 'vae-fall-dqr6', 'word2vec-fall-dqr6',
     'llm-evaluation-fall-dqr6', 'agenten-pdf-fall-dqr6',
   ];
   for (const id of expansionCaseIds) {

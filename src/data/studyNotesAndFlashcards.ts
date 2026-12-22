@@ -107,6 +107,31 @@ const CURATED_NOTE_OVERRIDES: Record<
     pruefungstipp:
       'Niemals den ungewichteten Durchschnitt von G_links und G_rechts bilden — immer mit n_Kind / n_gesamt multiplizieren!',
   },
+  'perzeptron-neuron': {
+    merksatz:
+      'Ein Perzeptron summiert Eingabe × Gewicht plus Bias und feuert (out = 1), sobald Σ > 0 ist. Das Wissen steckt nur in den Gewichten und im Bias.',
+    stichpunkte: [
+      'Σ = w_A·x_A + w_B·x_B + bias; Heaviside: Σ > 0 → out 1, sonst out 0.',
+      'OR: w = 0,5/0,5, bias 0 · AND: w = 0,5/0,5, bias −0,5 · NOT: w = −1, bias 1.',
+      'Positive Gewichte verstärken, negative hemmen (Pizza: Regen −0,3, Hamburger −0,5).',
+      'XOR schafft kein einzelnes Neuron (keine trennende Gerade) → versteckte Schicht: 2 Hidden- + 1 Output-Neuron.',
+      'Drei Bias-Begriffe trennen: Neuron-Bias (Vorspannung) ≠ Bias-Varianz ≠ verzerrter Datensatz.',
+    ],
+    pruefungstipp:
+      'In Rechenaufgaben zuerst Σ mit allen Vorzeichen und dem Bias hinschreiben, dann erst mit 0 vergleichen – der häufigste Fehler ist der vergessene Bias oder ein weggelassenes negatives Gewicht.',
+  },
+  'verzweigungen-verschachtelt': {
+    merksatz:
+      'Eine if/elif/else-Kette lässt genau einen Ast laufen – jeder Fall bekommt genau eine Ausgabe. Jeder Entscheidungsbaum ist eine verschachtelte Verzweigung.',
+    stichpunkte: [
+      'Sicherheit: ab 90 übernehmen, ab 60 Mensch prüfen, darunter verwerfen (Grenzen mit >=).',
+      'Reihenfolge zählt: Die 90er-Grenze vor der 60er-Grenze prüfen.',
+      'Zwei getrennte ifs können bei sicherheit = 50 zwei widersprüchliche Ausgaben erzeugen – Bug!',
+      'Baum-Beispiel: hoeheZuBreite ≤ 1,410 → Tasse; ≤ 5,050 → Schere; sonst Stift.',
+    ],
+    pruefungstipp:
+      'Bei Code-Leseaufgaben jeden Testwert von Hand durch die Kette schicken und notieren, welcher Ast greift – und bei „ab …“ immer >= statt > nehmen.',
+  },
   'logistische-regression': {
     merksatz:
       'Die Sigmoid-Funktion drückt jeden Rohwert (Logit z ∈ ℝ) glatt in eine Wahrscheinlichkeit σ(z) ∈ (0, 1).',
@@ -553,6 +578,48 @@ const CURATED_FLASHCARDS: Flashcard[] = [
     front: 'Welche 4 Punkte solltest du bei § 6 Recht (DSGVO / KI-Betrieb) immer prüfen?',
     back: '1. Zweckbindung & Datensparsamkeit\n2. Rechtsgrundlage / personenbezogene Daten anonymisieren\n3. Zugriffsrechte & Löschfristen (auch im Vektorindex!)\n4. Menschliche Aufsicht, Transparenz & Risiko-Klassifizierung (EU AI Act).',
     sourceId: '§ 6',
+  },
+  {
+    id: 'fc-perzeptron-summe',
+    stage: 'dqr5',
+    category: 'Formel',
+    pruefungsrelevant: true,
+    front: 'Wie rechnet ein Perzeptron seine Ausgabe? (Formel + Heaviside-Regel)',
+    back: 'Σ = w_A·x_A + w_B·x_B + bias\nHeaviside: out = 1 wenn Σ > 0, sonst out = 0.\nPizza-Beispiel: 0,6 − 0,3 + 0,4 + 0 + 0,1 = 0,8 → out 1.',
+    hint: 'Bias und negative Gewichte nicht vergessen!',
+    lessonId: 'perzeptron-neuron',
+    sourceId: 'D5-13',
+  },
+  {
+    id: 'fc-xor-perzeptron',
+    stage: 'dqr5',
+    category: 'Prüfungsfalle',
+    pruefungsrelevant: true,
+    front: 'Warum scheitert ein einzelnes Perzeptron an XOR?',
+    back: 'Ein Neuron zieht nur eine Gerade (Σ = 0) als Entscheidungsgrenze. Bei XOR gibt es keine Gerade, die (0,1) und (1,0) von (0,0) und (1,1) trennt. Lösung: versteckte Schicht – 2 Neuronen für die Geraden + 1 zum Kombinieren.',
+    lessonId: 'perzeptron-neuron',
+    sourceId: 'D5-13',
+  },
+  {
+    id: 'fc-bias-drei-begriffe',
+    stage: 'dqr5',
+    category: 'Begriff',
+    pruefungsrelevant: true,
+    front: 'Welche 3 verschiedenen „Bias“-Bedeutungen gibt es im ML/DL?',
+    back: '1. Bias beim Neuron = Vorspannung/Empfindlichkeit (verschiebt die Schwelle).\n2. Bias im Bias-Varianz-Tradeoff = systematischer Fehler zu einfacher Modelle.\n3. Verzerrter Datensatz.',
+    lessonId: 'perzeptron-neuron',
+    sourceId: 'D5-13',
+  },
+  {
+    id: 'fc-verschachtelte-verzweigung',
+    stage: 'dqr5',
+    category: 'Prüfungsfalle',
+    pruefungsrelevant: true,
+    front: 'Was ist der Bug bei zwei getrennten if-Blöcken statt einer if/elif/else-Kette (Sicherheits-Beispiel, sicherheit = 50)?',
+    back: 'Beide Blöcke laufen unabhängig: „verwerfen“ (erster Block) UND „Mensch pruefen“ (else des zweiten Blocks) – zwei widersprüchliche Ausgaben. Die Kette lässt genau einen Ast laufen.',
+    hint: 'Stichwort: genau ein Ast',
+    lessonId: 'verzweigungen-verschachtelt',
+    sourceId: 'D5-11',
   },
 ];
 

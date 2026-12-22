@@ -2,7 +2,7 @@ import type { ExamCase, FormulaItem, GlossaryItem, PythonExercise } from '../typ
 
 /**
  * Kursinhalts-Erweiterung: Betriebsfälle, Formeln, Glossar und Python-Übungen
- * aus DQR5_Material, DQR6_Material und dem Wochen-ZIP (Woche 1–9).
+ * aus DQR5_Material, DQR6_Material und dem Wochen-ZIP (Woche 1–10).
  * Alle Zahlen wurden vor dem Einbau nachgerechnet. Fiktive Daten,
  * keine Originalprüfungen.
  */
@@ -428,6 +428,61 @@ export const EXPANSION_EXAM_CASES: ExamCase[] = [
       },
     ],
   },
+  {
+    id: 'perzeptron-pizza-fall-dqr5',
+    title: 'Perzeptron & Pizza: Neuron von Hand rechnen, XOR verstehen (DQR 5)',
+    stage: 'dqr5',
+    level: 'anfaenger',
+    sourceIds: ['D5-13', 'D5-11'],
+    sourceLabel: 'Selbst erstellter DQR-5-Fall nach dem Kursunterricht Woche 10 (KW 52, Neuronale Netze Teil 1) · Fiktive Daten.',
+    ihkAreas: ['§ 4 KI und Daten'],
+    labId: 'sigmoid',
+    context:
+      'Fiktiv nach dem Pizza-Beispiel aus dem Unterricht: Ein Perzeptron soll entscheiden, ob es Pizza gibt. Inputs: A Hunger (w_A = +0,6), B Regen (w_B = −0,3), C Lust auf Pizza (w_C = +0,4), D Ich will Hamburger (w_D = −0,5), bias = +0,1. Gefeuert wird bei Σ > 0 (Heaviside). Zusätzlich soll ein AND-Neuron mit w_A = w_B = 0,5 und bias = −0,5 geprüft werden.',
+    hint: 'Σ = Summe aus Eingabe × Gewicht plus Bias. Positive Gewichte verstärken, negative hemmen. Erst Σ rechnen, dann mit 0 vergleichen.',
+    tasks: [
+      {
+        question: 'Szenario 1: Hunger = 1, Regen = 1, Pizza-Lust = 1, Hamburger = 0. Berechne Σ.',
+        answer: 0.8,
+        unit: '',
+        tolerance: 0.01,
+        explanation: '0,6 − 0,3 + 0,4 + 0 + 0,1 = 0,8 → Σ > 0, das Neuron feuert (Pizza essen gehen).',
+        errorType: 'grundlagen-konzept',
+        diagnostics: [
+          { wrongValue: 1.1, tolerance: 0.01, message: '1,1 käme heraus, wenn du Regen (−0,3) und den Hamburger-Wunsch vergisst bzw. ohne negative Wirkung rechnest. Richtig: 0,6 − 0,3 + 0,4 + 0,1 = 0,8.' },
+        ],
+      },
+      {
+        question: 'Szenario 2: Hunger = 1, Regen = 1, Pizza-Lust = 0, Hamburger = 1. Berechne Σ.',
+        answer: -0.1,
+        unit: '',
+        tolerance: 0.01,
+        explanation: '0,6 − 0,3 + 0 − 0,5 + 0,1 = −0,1 → Σ ≤ 0, kein Feuern (keine Pizza).',
+        errorType: 'grundlagen-konzept',
+        diagnostics: [
+          { wrongValue: 0.7, tolerance: 0.01, message: '0,7 wäre die Summe ohne die hemmenden Einflüsse Regen und Hamburger. Mit Vorzeichen: 0,6 − 0,3 − 0,5 + 0,1 = −0,1.' },
+        ],
+      },
+      {
+        question: 'AND-Neuron (w_A = w_B = 0,5, bias = −0,5) mit A = 1 und B = 1. Berechne Σ.',
+        answer: 0.5,
+        unit: '',
+        tolerance: 0.01,
+        explanation: '1·0,5 + 1·0,5 − 0,5 = 0,5 > 0 → out = 1. Nur der Fall (1,1) erreicht das bei AND.',
+        errorType: 'grundlagen-konzept',
+      },
+      {
+        question: 'XOR braucht statt eines Neurons eine kleine Netzstruktur: zwei Hidden-Neuronen (je eine Gerade) plus ein Output-Neuron zum Kombinieren. Wie viele Neuronen sind das mindestens?',
+        answer: 3,
+        unit: 'Neuronen',
+        tolerance: 0.01,
+        explanation: 'Ein Neuron für die erste Gerade, ein zweites für die zweite, ein drittes zum Kombinieren → 3 Neuronen mit versteckter Schicht.',
+        errorType: 'grundlagen-konzept',
+      },
+    ],
+    transfer:
+      'Das Perzeptron rechnet wie der Logit der logistischen Regression (z = w·x + b), entscheidet aber hart über die Heaviside-Schwelle Σ > 0 statt weich über die Sigmoid-Kurve – im Sigmoid-Labor siehst du dieselbe Summe als Kurve. OR, AND und NOT schafft ein Neuron, XOR erst mit versteckter Schicht.',
+  },
 ];
 
 
@@ -448,6 +503,7 @@ export const EXPANSION_FORMULAS: FormulaItem[] = [
   { id: 'f-ndcg', name: 'nDCG@k (normierter Discounted Cumulative Gain)', stage: 'dqr6', sourceId: 'D6-12', equation: 'nDCG@k = DCG@k / IDCG@k · DCG = Σ relᵢ / log₂(i+1)', symbols: 'Berücksichtigt Relevanzgrade und Position; 1,0 = ideale Rangfolge.', example: 'Besser als Precision@k, wenn Relevanz abgestuft ist.', labId: 'rag-werkbank' },
   { id: 'f-residual', name: 'Residualverbindung', stage: 'dqr6', sourceId: 'D6-15', equation: 'y = F(x) + x · dL/dx = dL/dy · (1 + F′(x))', symbols: 'Shortcut gibt dem Gradienten den Faktor 1.', example: 'x=3, F(x)=−1 → y=2', labId: 'lora-rechner' },
   { id: 'f-discount', name: 'Diskontierung (Reinforcement Learning)', stage: 'dqr5', sourceId: 'D5-08', equation: 'Abgewertete Belohnung = γᵗ · r', symbols: 'γ: Diskontierungsfaktor (0 ≤ γ ≤ 1), t: Schritte bis zur Belohnung.', example: 'γ=0,5, t=3, r=10 → 1,25', labId: 'gini' },
+  { id: 'f-perzeptron', name: 'Perzeptron: Summe & Heaviside', stage: 'dqr5', sourceId: 'D5-13', equation: 'Σ = w_A·x_A + w_B·x_B + bias · out = 1 wenn Σ > 0, sonst 0', symbols: 'x: Eingabe, w: lernbares Gewicht, bias: Vorspannung/Empfindlichkeit. Wissen steckt nur in w und bias.', example: 'Pizza: 0,6 − 0,3 + 0,4 + 0 + 0,1 = 0,8 → out 1', labId: 'sigmoid' },
 ];
 
 export const EXPANSION_GLOSSARY: GlossaryItem[] = [
@@ -490,6 +546,11 @@ export const EXPANSION_GLOSSARY: GlossaryItem[] = [
   { term: 'Superposition', stage: 'dqr6', sourceId: 'D6-15', definition: 'Netze speichern mehr Merkmale, als Dimensionen vorhanden sind, indem sie diese als überlagerte Richtungen kodieren.' },
   { term: 'Exploration & Exploitation', stage: 'dqr5', sourceId: 'D5-08', definition: 'Exploration: neue Handlungen ausprobieren. Exploitation: bisher beste Handlung wiederholen. Kernspannung des bestärkenden Lernens.' },
   { term: 'Diskontierungsfaktor γ', stage: 'dqr5', sourceId: 'D5-08', definition: 'Wertet ferne Belohnungen ab: γᵗ·r. γ nahe 1 bedeutet weitblickend, γ nahe 0 kurzsichtig.' },
+  { term: 'Perzeptron', stage: 'dqr5', sourceId: 'D5-13', definition: 'Einfachstes künstliches Neuron (Rosenblatt, 1956): gewichtete Summe Σ = Σ wᵢ·xᵢ + bias, dann harte Entscheidung per Heaviside-Funktion. Schafft OR/AND/NOT, aber kein XOR.' },
+  { term: 'Heaviside-Step-Funktion', stage: 'dqr5', sourceId: 'D5-13', definition: 'Aktivierungsfunktion des Perzeptrons: out = 1, wenn Σ > 0, sonst out = 0. Die Linie Σ = 0 ist die Entscheidungsgrenze.' },
+  { term: 'Bias (drei Bedeutungen)', stage: 'dqr5', sourceId: 'D5-13', definition: '1) Beim Neuron: Vorspannung/Empfindlichkeit, verschiebt die Schwelle. 2) Im Bias-Varianz-Tradeoff: systematischer Fehler zu einfacher Modelle. 3) Verzerrter Datensatz. Immer am Kontext unterscheiden.' },
+  { term: 'Hidden Layer (versteckte Schicht)', stage: 'dqr5', sourceId: 'D5-13', definition: 'Zwischenschicht eines neuronalen Netzes zwischen Eingabe und Ausgabe. Sie erlaubt gebogene Entscheidungsgrenzen – z. B. löst sie das XOR-Problem, das ein einzelnes Neuron nicht schafft.' },
+  { term: 'Verschachtelte Verzweigung', stage: 'dqr5', sourceId: 'D5-11', definition: 'if/elif/else-Kette oder if in if: Genau ein Ast läuft pro Fall. Jeder Knoten eines Entscheidungsbaums lässt sich so als Code umsetzen; zwei getrennte ifs dagegen können widersprüchliche Ausgaben erzeugen.' },
 ];
 
 export const EXPANSION_PYTHON_EXERCISES: PythonExercise[] = [
@@ -710,5 +771,79 @@ print(max(werte))`,
     hint: 'Zwei print-Aufrufe: erst len, dann max.',
     expected: ['4', '12'],
     lessonId: 'python-grundlagen-oop',
+  },
+  {
+    id: 'perzeptron-rechnen',
+    title: 'Perzeptron: Pizza-Summe & Heaviside rechnen',
+    stage: 'dqr5',
+    level: 'anfaenger',
+    topic: 'Gewichtete Summe & if (Perzeptron)',
+    sourceId: 'D5-13',
+    steps: [
+      ['Gewichte mit Vorzeichen', 'summe = hunger*0.6 + regen*(-0.3) + lust*0.4 + hamburger*(-0.5) + 0.1. Negative Gewichte hemmen.'],
+      ['Heaviside anwenden', 'if summe > 0: print(1), sonst print(0). Erst die gerundete Summe ausgeben.'],
+    ],
+    task: 'Die Inputs stehen schon im Code (Hunger, Regen, Pizza-Lust, Hamburger). Berechne Σ mit den Gewichten +0,6 / −0,3 / +0,4 / −0,5 und bias +0,1, gib Σ gerundet auf 1 Nachkommastelle aus, danach 1 wenn Σ > 0, sonst 0. Erwartet wird 0,8, dann 1.',
+    starter: `hunger = 1
+regen = 1
+lust = 1
+hamburger = 0
+
+# TODO: summe mit den Gewichten und bias berechnen,
+# dann print(round(summe, 1)) und per if 1 oder 0 ausgeben.
+pass`,
+    solution: `hunger = 1
+regen = 1
+lust = 1
+hamburger = 0
+
+summe = hunger * 0.6 + regen * (-0.3) + lust * 0.4 + hamburger * (-0.5) + 0.1
+print(round(summe, 1))
+if summe > 0:
+    print(1)
+else:
+    print(0)`,
+    hint: 'summe = hunger * 0.6 + regen * (-0.3) + lust * 0.4 + hamburger * (-0.5) + 0.1 – Vorzeichen nicht vergessen.',
+    expected: ['0.8', '1'],
+    testCases: [
+      { label: 'Kontrolle: Hunger und Regen an, keine Pizza-Lust, Hamburger an', assignments: { hunger: 1, regen: 1, lust: 0, hamburger: 1 }, expected: ['-0.1', '0'] },
+      { label: 'Kontrolle: alle Eingaben 0 (nur der Bias zählt)', assignments: { hunger: 0, regen: 0, lust: 0, hamburger: 0 }, expected: ['0.1', '1'] },
+      { label: 'Kontrolle: nur Pizza-Lust an', assignments: { hunger: 0, regen: 0, lust: 1, hamburger: 0 }, expected: ['0.5', '1'] },
+    ],
+    lessonId: 'perzeptron-neuron',
+  },
+  {
+    id: 'sicherheit-verzweigung',
+    title: 'Verzweigung: Sicherheit in drei Bereiche einordnen',
+    stage: 'dqr5',
+    level: 'anfaenger',
+    topic: 'if / elif / else & Grenzen',
+    sourceId: 'D5-11',
+    steps: [
+      ['Grenzen in Reihenfolge', 'Ab 90 automatisch uebernehmen, ab 60 Mensch pruefen, sonst verwerfen. Die grosse Grenze zuerst pruefen.'],
+      ['Genau ein Ast', 'if / elif / else-Kette: Sobald ein Ast laeuft, endet die Verzweigung. Keine doppelten Ausgaben.'],
+    ],
+    task: 'Die Variable sicherheit steht schon im Code. Gib "automatisch uebernehmen" aus bei sicherheit >= 90, "Mensch pruefen" bei mindestens 60, sonst "verwerfen". Erwartet wird fuer 95: automatisch uebernehmen.',
+    starter: `sicherheit = 95
+
+# TODO: if / elif / else mit den Grenzen 90 und 60 und den drei Ausgaben.
+pass`,
+    solution: `sicherheit = 95
+
+if sicherheit >= 90:
+    print("automatisch uebernehmen")
+elif sicherheit >= 60:
+    print("Mensch pruefen")
+else:
+    print("verwerfen")`,
+    hint: 'if sicherheit >= 90: ... elif sicherheit >= 60: ... else: ...',
+    expected: ['automatisch uebernehmen'],
+    testCases: [
+      { label: 'Kontrolle: sicherheit = 72 (Pruef-Bereich)', assignments: { sicherheit: 72 }, expected: ['Mensch pruefen'] },
+      { label: 'Kontrolle: sicherheit = 40 (verwerfen)', assignments: { sicherheit: 40 }, expected: ['verwerfen'] },
+      { label: 'Kontrolle: sicherheit = 90 (Grenze: ab 90 zaehlt)', assignments: { sicherheit: 90 }, expected: ['automatisch uebernehmen'] },
+      { label: 'Kontrolle: sicherheit = 60 (Grenze: ab 60 zaehlt)', assignments: { sicherheit: 60 }, expected: ['Mensch pruefen'] },
+    ],
+    lessonId: 'verzweigungen-verschachtelt',
   },
 ];

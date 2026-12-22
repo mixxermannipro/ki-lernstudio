@@ -2,7 +2,7 @@ import type { LearningModule, LessonUnit } from '../types/learning';
 
 /**
  * Kursinhalts-Erweiterung DQR 5, abgeleitet aus DQR5_Material und dem
- * Wochen-ZIP (Woche 1–9). Alle Zahlen wurden vor dem Einbau nachgerechnet.
+ * Wochen-ZIP (Woche 1–10). Alle Zahlen wurden vor dem Einbau nachgerechnet.
  * Eigene Übungsformulierungen, keine Originalprüfungen.
  */
 
@@ -767,6 +767,199 @@ export const EXPANSION_DQR5_LESSONS: LessonUnit[] = [
       errorType: 'grundlagen-konzept',
     },
     keywords: ['reinforcement learning', 'agent', 'belohnung', 'exploration', 'exploitation', 'diskontierung', 'gamma', 'zusatzmaterial'],
+  },
+  {
+    id: 'perzeptron-neuron',
+    title: 'Neuronale Netze Teil 1: Das Neuron & Perzeptron',
+    stage: 'dqr5',
+    level: 'anfaenger',
+    moduleId: 'd5-netze-testen',
+    sourceId: 'D5-13',
+    sourceKind: 'dozentenstoff',
+    sourceNote: 'Kursunterricht Woche 10 (KW 52, 21.12.2026): Neuronale Netze Teil 1 – Das Neuron · Eigene Übungszahlen nachgerechnet',
+    ihkArea: '§ 4 KI und Daten',
+    provenance: {
+      repo: 'PDF',
+      paths: [
+        'Künstliche Intelligenz und Maschinelles Lernen/Woche10_KW52/21-12-26_Notiz1.pdf',
+        'Künstliche Intelligenz und Maschinelles Lernen/Woche10_KW52/21-12-26_Notiz2.pdf',
+      ],
+      ihkStatus: 'Grundlagen neuronaler Netze sind prüfungsrelevant; das Heaviside-Perzeptron ist der anschauliche Einstieg (später Sigmoid/ReLU).',
+      ownPracticeNote: 'OR/AND/NOT/XOR-Tabellen und Pizza-Beispiel aus den Kursnotizen vom 21.12.2026; alle Summen nachgerechnet.',
+    },
+    intro:
+      'Ein künstliches Neuron ist das vereinfachte Nachbild eines biologischen Neurons: Eingaben werden gewichtet und summiert, eine Aktivierungsfunktion entscheidet über den Ausgang. Beim Perzeptron (Rosenblatt, 1956) ist alles noch von Hand nachvollziehbar – OR, AND und NOT lassen sich so exakt nachbauen, XOR nicht.',
+    formula: 'Σ = w_A·x_A + w_B·x_B + bias   ·   out = 1, wenn Σ > 0, sonst 0 (Heaviside)',
+    formulaSymbols: 'x: Eingabewert, w: Gewicht (lernbar), bias: Vorspannung (Empfindlichkeit), Σ: gewichtete Summe vor der Aktivierung.',
+    commonMistake:
+      'Den Bias vergessen oder das Vorzeichen der Gewichte falsch lesen: Positive Gewichte verstärken einen Einfluss, negative hemmen ihn. Und: Das Wissen eines Neurons steckt nur in den Gewichten und im Bias – nirgendwo sonst.',
+    steps: [
+      {
+        title: 'Vom Bio-Neuron zum Perzeptron',
+        body: 'Wie ein Computer arbeitet auch das Neuron nach dem EVA-Prinzip (Eingabe → Verarbeitung → Ausgabe), nur lernen die Verbindungen: Jedes Eingabesignal bekommt ein lernbares Gewicht. Anschaulich: Inputs sind Sinnesorgane (Augen, Ohren, Nase), der Bias ist die Empfindlichkeit des Neurons. Achtung, in ML/DL gibt es drei verschiedene „Bias“-Begriffe: (1) den Bias beim Neuron, (2) den Bias im Bias-Varianz-Tradeoff und (3) einen verzerrten Datensatz – in der Klausur genau lesen, welcher gemeint ist.',
+      },
+      {
+        title: 'Die Rechnung: Summe + Heaviside-Schritt',
+        body: 'Σ = w_A·x_A + w_B·x_B + bias. Die Heaviside-Step-Funktion macht daraus eine harte Entscheidung: Ist Σ größer als 0, feuert das Neuron (out = 1); ist Σ kleiner oder gleich 0, bleibt es aus (out = 0). Die Linie Σ = 0 ist die Entscheidungsgrenze (Decision Boundary) zwischen den Ja- und Nein-Bereichen – wie bei der logistischen Regression, nur ohne Wahrscheinlichkeiten.',
+      },
+      {
+        title: 'OR, AND und NOT mit einem Neuron',
+        body: 'OR: w_A = w_B = 0,5, bias = 0 – schon eine einzige 1 ergibt Σ = 0,5 > 0. AND: w_A = w_B = 0,5, bias = −0,5 – nur bei (1,1) wird Σ = 0,5 positiv, alle anderen Fälle bleiben bei 0 oder −0,5. NOT (ein Eingang): w = −1, bias = 1 – aus 0 wird Σ = 1 (out 1), aus 1 wird Σ = 0 (out 0). Logiktabellen sind hier einfach Trainingsdaten mit vier Zeilen.',
+      },
+      {
+        title: 'XOR: Hier reicht ein Neuron nicht',
+        body: 'Bei XOR (1 nur bei genau einer 1) gibt es keine Gerade, die die Punkte (0,1) und (1,0) von (0,0) und (1,1) trennt – beide Geraden-Versuche scheitern. Die Lösung ist die Geburtsstunde neuronaler Netze: ein Neuron für die erste Gerade, ein zweites für die zweite und ein drittes, das beide kombiniert. So entstehen Input-Layer, Hidden-Layer (versteckte Schicht) und Output-Layer. In scikit-learn heißt das Modell passend MLPClassifier (Multi-Layer-Perceptron).',
+      },
+    ],
+    workedExample: {
+      title: 'Pizza essen gehen? Das Pizza-Perzeptron',
+      given: 'Inputs: A Hunger = 1 (w_A = +0,6), B Regen = 1 (w_B = −0,3), C Lust auf Pizza = 1 (w_C = +0,4), D Ich will Hamburger = 0 (w_D = −0,5), bias = +0,1.',
+      steps: [
+        'Beiträge: 1·0,6 = +0,6; 1·(−0,3) = −0,3; 1·0,4 = +0,4; 0·(−0,5) = 0.',
+        'Summe mit Bias: 0,6 − 0,3 + 0,4 + 0 + 0,1 = 0,8.',
+        'Heaviside: 0,8 > 0 → out = 1: Pizza essen gehen.',
+      ],
+      result: 'Σ = 0,8 → out = 1 (ja, Pizza)',
+      pitfall: 'Positive Gewichte verstärken (Hunger, Pizza-Lust), negative hemmen (Regen, Hamburger-Wunsch). Wer die negativen Gewichte weglässt, überschätzt Σ deutlich.',
+    },
+    practiceTasks: [
+      {
+        id: 'perzeptron-and-v1',
+        prompt: 'AND-Neuron mit w_A = w_B = 0,5 und bias = −0,5, Eingaben A = 1, B = 0. Berechne Σ.',
+        answer: 0,
+        unit: '',
+        tolerance: 0.01,
+        roundingNote: 'Exakt 0 (0,5 + 0 − 0,5).',
+        hint: 'Σ = A·w_A + B·w_B + bias – der Bias gehört immer dazu.',
+        solutionSteps: ['1·0,5 = 0,5 und 0·0,5 = 0.', 'Mit Bias: 0,5 + 0 − 0,5 = 0.'],
+        errorType: 'grundlagen-konzept',
+        diagnostics: [
+          { wrongValue: 0.5, tolerance: 0.01, message: '0,5 wäre die Summe ohne Bias. Mit bias = −0,5 gilt Σ = 0,5 − 0,5 = 0 – das Neuron feuert nicht (out = 0).' },
+        ],
+      },
+      {
+        id: 'perzeptron-pizza-v1',
+        prompt: 'Pizza-Perzeptron: Hunger = 1 (w = +0,6), Regen = 1 (w = −0,3), Pizza-Lust = 0 (w = +0,4), Hamburger = 1 (w = −0,5), bias = +0,1. Berechne Σ.',
+        answer: -0.1,
+        unit: '',
+        tolerance: 0.01,
+        roundingNote: 'Exakt −0,1.',
+        hint: 'Beide negativen Gewichte (Regen, Hamburger) mit ihrem Vorzeichen einsetzen.',
+        solutionSteps: ['0,6 − 0,3 + 0 − 0,5 = −0,2.', 'Mit Bias: −0,2 + 0,1 = −0,1.'],
+        errorType: 'grundlagen-konzept',
+        diagnostics: [
+          { wrongValue: 0.7, tolerance: 0.01, message: '0,7 käme heraus, wenn Regen und Hamburger-Wunsch (negative Gewichte) weggelassen werden. Richtig: 0,6 − 0,3 − 0,5 + 0,1 = −0,1 → out = 0.' },
+        ],
+      },
+    ],
+    quiz: {
+      prompt: 'Warum kann ein einzelnes Perzeptron das XOR-Problem nicht lösen?',
+      choices: [
+        'Es gibt keine Gerade, die die XOR-Punkte in Ja- und Nein-Bereich trennt – man braucht eine versteckte Schicht.',
+        'Das Perzeptron hat zu wenige Eingaben.',
+        'XOR hat keine Logiktabelle.',
+      ],
+      correct: 0,
+      feedback: 'Genau: Ein Neuron zieht eine Gerade (Σ = 0). XOR braucht zwei Geraden plus ein kombinierendes Neuron – die Geburtsstunde mehrschichtiger Netze.',
+      errorType: 'grundlagen-konzept',
+    },
+    pythonExerciseId: 'perzeptron-rechnen',
+    keywords: ['neuronales netz', 'neuron', 'perzeptron', 'perceptron', 'heaviside', 'aktivierungsfunktion', 'bias', 'gewicht', 'xor', 'hidden layer', 'mlp', 'decision boundary', 'rosenblatt', 'pizza'],
+  },
+  {
+    id: 'verzweigungen-verschachtelt',
+    title: 'Verschachtelte Verzweigungen: Vom Baum zum if/else-Code',
+    stage: 'dqr5',
+    level: 'anfaenger',
+    moduleId: 'd5-programmieren',
+    sourceId: 'D5-11',
+    sourceKind: 'dozentenstoff',
+    sourceNote: 'Kursunterricht Woche 10 (KW 52, 21.12.2026), Teil 2: Verzweigung bei der Bilderkennung · Eigene Übungszahlen nachgerechnet',
+    ihkArea: '§ 4 KI und Daten',
+    provenance: {
+      repo: 'PDF',
+      paths: [
+        'Künstliche Intelligenz und Maschinelles Lernen/Woche10_KW52/21-12-26_Notiz2.pdf',
+      ],
+      ihkStatus: 'Programmiergrundlagen nur lesend (V); Verzweigungen werden gelesen und durchgespielt – wie in der Lektion Python-Grundlagen & OOP.',
+      ownPracticeNote: 'Sicherheits-Aufgabe (60 %/90 %) und Baum-Beispiel (hoeheZuBreite) aus den Kursnotizen vom 21.12.2026.',
+    },
+    intro:
+      'Eine Bilderkennung liest Rechnungen ein und gibt an, wie sicher sie sich ist (0–100 %). Die Firma legt fest: ab 90 % automatisch übernehmen, ab 60 % soll ein Mensch prüfen, darunter verwerfen. Diese drei Bereiche sauber als Code zu schreiben – das ist dieselbe Denkweise wie ein Entscheidungsbaum, nur als verschachtelte if/elif/else-Kette.',
+    commonMistake:
+      'Zwei getrennte if-Blöcke statt einer Kette zu schreiben: Bei sicherheit = 50 würden dann zwei widersprüchliche Ausgaben erscheinen („verwerfen“ und „Mensch soll prüfen“). Oder die Grenzen falsch setzen: „ab 60 %“ heißt >= 60, nicht > 60.',
+    steps: [
+      {
+        title: 'Drei Bereiche auf einer Skala',
+        body: '0 bis unter 60: Ergebnis verwerfen (von Hand erfassen). 60 bis unter 90: Mensch soll prüfen. Ab 90 bis 100: automatisch übernehmen. Wer nur „prüfen, wenn sicherheit > 60“ schreibt, verliert den feinen Unterschied zwischen 72 % und 95 % – beide würden gleich behandelt.',
+      },
+      {
+        title: 'Verschachteln oder elif – genau ein Ast läuft',
+        body: 'Lösung als Kette: if sicherheit >= 90: übernehmen; elif sicherheit >= 60: Mensch prüfen; else: verwerfen. Oder verschachtelt: if sicherheit >= 60: (innen) if sicherheit >= 90: übernehmen, else: prüfen; else: verwerfen. Beide Formen sind richtig – entscheidend ist: Python wählt genau einen Ausgang und springt dann zum Ende der Verzweigung.',
+      },
+      {
+        title: 'Die Falle: zwei getrennte ifs',
+        body: 'Falsch: erst „if sicherheit < 60: verwerfen“, danach ein neues „if sicherheit > 90: übernehmen, else: prüfen“. Bei sicherheit = 50 ist das erste if wahr (Ausgabe 1) und das zweite if falsch, also läuft sein else (Ausgabe 2) – zwei Ausgaben für einen Fall. Eine if/elif/else-Kette (oder Verschachtelung) kann das nicht: Es läuft immer genau ein Ast.',
+      },
+      {
+        title: 'Entscheidungsbaum = verschachtelte Verzweigungen',
+        body: 'Jeder Knoten eines Entscheidungsbaums ist eine Verzweigung. Beispiel aus dem Baum: WENN hoeheZuBreite ≤ 1,410 → Klasse „Tasse“; SONST WENN hoeheZuBreite ≤ 5,050 → Klasse „Schere“; SONST → Klasse „Stift“. Als verschachteltes if/else gelesen, ist das exakt derselbe Logik-Ablauf – jeder Schritt im Baum prüft eine Bedingung und zweigt ab.',
+      },
+    ],
+    workedExample: {
+      title: 'Sicherheit = 72 durch die Kette schicken',
+      given: 'Abschnitt: ab 90 % automatisch übernehmen, ab 60 % Mensch prüft, darunter verwerfen. Geprüft wird sicherheit = 72.',
+      steps: [
+        'Erste Bedingung: 72 >= 90? Nein → weiter zur nächsten Bedingung.',
+        'Zweite Bedingung: 72 >= 60? Ja → Ast „Mensch soll prüfen“ läuft.',
+        'Python springt zum Ende der Kette – keine weiteren Bedingungen werden geprüft.',
+      ],
+      result: 'Ausgabe: Mensch soll prüfen (Bereich 60 bis unter 90)',
+      pitfall: 'Die Reihenfolge der Bedingungen zählt: Die 90er-Grenze muss vor der 60er-Grenze geprüft werden, sonst frisst der 60er-Ast die 95er-Fälle.',
+    },
+    practiceTasks: [
+      {
+        id: 'vz-bereiche-v1',
+        prompt: 'Drei Testwerte: 95, 72 und 40. Wie viele davon gehören in den Bereich „Mensch soll prüfen“ (mindestens 60, aber unter 90)?',
+        answer: 1,
+        unit: '',
+        tolerance: 0.01,
+        roundingNote: 'Exakt 1 (nur die 72).',
+        hint: '95 liegt ab 90 (übernehmen), 40 liegt unter 60 (verwerfen).',
+        solutionSteps: ['95 ≥ 90 → automatisch übernehmen.', '72 liegt zwischen 60 und 90 → Mensch prüft.', '40 < 60 → verwerfen. Also genau 1 Wert im Prüf-Bereich.'],
+        errorType: 'grundlagen-konzept',
+        diagnostics: [
+          { wrongValue: 2, tolerance: 0.01, message: '2 wäre die falsche „> 60 → prüfen“-Denke: Die 95 gehört ab 90 zum Übernehmen, nicht zum Prüfen. Nur die 72 fällt in den Bereich 60 bis unter 90.' },
+        ],
+      },
+      {
+        id: 'vz-ausgaben-v1',
+        prompt: 'Falscher Code mit zwei getrennten ifs: (1) if sicherheit < 60: „verwerfen“ ausgeben. (2) if sicherheit > 90: „uebernehmen“, else: „pruefen“. Wie viele Ausgaben erscheinen bei sicherheit = 50?',
+        answer: 2,
+        unit: 'Ausgaben',
+        tolerance: 0.01,
+        roundingNote: 'Exakt 2 Ausgaben – genau der Bug.',
+        hint: 'Beide if-Blöcke werden unabhängig geprüft; der else-Zweig gehört nur zum zweiten if.',
+        solutionSteps: ['Block 1: 50 < 60 ist wahr → „verwerfen“ wird ausgegeben.', 'Block 2: 50 > 90 ist falsch → else läuft → „pruefen“ wird ausgegeben.', 'Zwei widersprüchliche Ausgaben für denselben Fall.'],
+        errorType: 'grundlagen-konzept',
+        diagnostics: [
+          { wrongValue: 1, tolerance: 0.01, message: '1 Ausgabe wäre richtig – aber nur mit einer if/elif/else-Kette. Zwei getrennte if-Blöcke geben hier 2 Ausgaben aus.' },
+        ],
+      },
+    ],
+    quiz: {
+      prompt: 'Warum ist eine if/elif/else-Kette (oder Verschachtelung) bei drei Sicherheits-Bereichen nötig?',
+      choices: [
+        'Damit genau ein Ast läuft und jeder Fall genau eine Ausgabe bekommt.',
+        'Damit Python schneller rechnen kann.',
+        'Damit die 90 %-Grenze doppelt geprüft wird.',
+      ],
+      correct: 0,
+      feedback: 'Genau: Sobald ein Ast greift, springt Python zum Ende. Zwei getrennte ifs dagegen könnten zwei widersprüchliche Ausgaben erzeugen.',
+      errorType: 'grundlagen-konzept',
+    },
+    pythonExerciseId: 'sicherheit-verzweigung',
+    keywords: ['verzweigung', 'if', 'elif', 'else', 'verschachtelt', 'entscheidungsbaum', 'sicherheit', 'bilderkennung', 'python', 'pseudocode', 'hoeheZuBreite'],
   },
 ];
 
